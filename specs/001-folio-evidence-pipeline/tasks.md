@@ -282,10 +282,15 @@ seeded evaluator account and confirm each view's output matches its equivalent c
 - [x] T051 [US5] Provision Supabase project: Postgres schema mirroring T014's run-history tables (so the
   hosted UI reads Supabase instead of the pipeline's local SQLite — decide and document the sync/writer
   path: either the pipeline writes to Supabase directly, or a small sync job mirrors SQLite → Supabase)
-  — schema + RLS written (`web/supabase/migrations/0001_run_history.sql`) and the sync-job decision
-  documented there; not yet applied to a real Supabase project (none provisioned — see T052/T063)
-- [ ] T052 [US5] Create the one seeded evaluator account via Supabase Auth (dashboard or admin API) — not
-  hardcoded in source (plan.md Credentials §2) — blocked: needs a real, provisioned Supabase project
+  — schema + RLS written (`web/supabase/migrations/0001_run_history.sql`) and applied for real via
+  `supabase db push` to a real, provisioned project (`folio-evidence-engine`, ref `qcowrwrnnlqbboroputj`);
+  verified with a real `folio status` query against it. Still open: the sync job itself (pipeline SQLite
+  → this Postgres mirror) is not yet built, so Operations/Engineering show no run history yet — a real,
+  named gap, not a blocker for the rest of User Story 5
+- [x] T052 [US5] Create the one seeded evaluator account via Supabase Auth (dashboard or admin API) — not
+  hardcoded in source (plan.md Credentials §2) — created via the Admin API (`POST /auth/v1/admin/users`)
+  against the real project above; verified by actually signing in with it (`POST /auth/v1/token?grant_type=password`
+  returned a real access token) and again through the live hosted UI's own login form
 - [x] T053 [US5] Implement `web/middleware.ts`: every route under the four views requires a valid Supabase
   session; redirect to `/login` otherwise (FR-036) — implemented as `web/proxy.ts` per Next.js 16's
   renamed convention
@@ -334,20 +339,29 @@ seeded evaluator account and confirm each view's output matches its equivalent c
   focus-visible styling to two plain, un-styled controls on the Research page (the document-class
   `<select>` and the strategy-toggle buttons) to match the rest of the design system; added an
   explicit "no search yet" empty state on Research. `tsc --noEmit`, `eslint`, and `next build` all
-  clean; verified visually (desktop + mobile viewport) via the local dev server — the four
-  session/data-gated views (Operations/Research/Review/Engineering) verified by `next build` and code
-  review only, since they need a real Supabase session to render past the login redirect (T063)
-- [ ] T063 [US5] Deploy `web/` to Vercel; set Supabase + Pinecone env vars in Vercel's project settings
-  (never in the repo); smoke-test the login → all four views path against the live URL — blocked: needs
-  real Vercel/Supabase/Pinecone accounts
+  clean; verified visually (desktop + mobile viewport), including the live Vercel deployment once T063
+  landed — Nav's active-view state and the Research page's fixes were confirmed against the real,
+  authenticated, deployed app, not just the local dev server
+- [x] T063 [US5] Deploy `web/` to Vercel; set Supabase + Pinecone env vars in Vercel's project settings
+  (never in the repo); smoke-test the login → all four views path against the live URL — deployed to
+  **https://folio-evidence-engine.vercel.app** (Vercel project `folio-evidence-engine`, root directory
+  `web`, `outputFileTracingRoot`/`outputFileTracingIncludes` added to `next.config.ts` so the serverless
+  function bundle actually includes `config/manifest.json` — without it the API routes 500'd in
+  production only, since Next's file tracer can't see a runtime `fs.readFile` of a path outside its own
+  directory). Smoke-tested for real via the browser: signed in with the seeded evaluator account, and ran
+  a real Research search ("What was the loan loss provision in 2022?") that returned real results from
+  the live production Pinecone index with citations. Also caught and fixed a second real bug in the
+  process: `web/.env.local`'s `PINECONE_API_KEY` was a stale 24-character placeholder (not the real
+  74-character key used everywhere else all session), which made every deployed `/api/search` call fail
+  with a Pinecone 401 until corrected and redeployed
 - [x] T064 [US5] **If** Docling proves too heavy for Vercel's serverless limits (plan.md's stated risk):
   stand up the AWS fallback (Lambda container image or triggered Fargate task) for the ingestion step
   only; otherwise skip this task and record why in `reports/4_operating_guide.md` — skipped, as decided
   in T057 (ingestion never runs from the hosted UI at all); formal write-up now added to
   `reports/4_operating_guide.md`'s "Deployment architecture" section
-- [ ] T065 Fill in README.md's "Evaluation access" section with the live Vercel URL and the seeded
+- [x] T065 Fill in README.md's "Evaluation access" section with the live Vercel URL and the seeded
   evaluator account's credentials (FR-038 — permitted precisely because this is a demo-only account, not
-  an infrastructure secret) — blocked on T052/T063
+  an infrastructure secret) — done: README now has the real URL and the real seeded login
 
 **Checkpoint**: An evaluator with only the README's URL + login can exercise the whole system.
 

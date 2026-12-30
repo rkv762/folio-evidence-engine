@@ -1,0 +1,12 @@
+# Keep deployments lean: these aren't needed to build/run web/, and some are large.
+data/
+tests/
+experiments/
+*.pdf
+web/.next/
+web/node_modules/
+*.mov
+*.mp4
+.venv/
+.pytest_cache/
+.ruff_cache/

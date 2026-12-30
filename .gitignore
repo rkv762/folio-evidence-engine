@@ -36,3 +36,10 @@ inbox/*.pdf
 
 # OS cruft
 .DS_Store
+
+
+# Local supabase CLI link state (migration dupe + project ref) — not source of truth
+/supabase/
+
+# Local vercel CLI link state (project ref) — not source of truth
+/.vercel/

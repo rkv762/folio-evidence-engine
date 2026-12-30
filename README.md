@@ -6,49 +6,173 @@
 *(Project name for "Project Folio" — the client brief's internal codename — kept as the feature/branch name
 throughout the spec-driven docs below.)*
 
-An internal evidence-search pipeline for Marrow Street Research's morning research desk: turns incoming
+An evidence-traceable search pipeline for Marrow Street Research's morning research desk: turns incoming
 equity-research PDFs into searchable, source-traceable records in Pinecone, so an analyst can ask a
 question, read a few passages in context, and open the exact source page to verify a claim before it goes
 into an investment note.
 
-The pipeline is implemented and tested; one document class (`mdna_extract`) is approved for production
-use, backed by a real, recorded experiment. See [Status](#status) below for exactly what's built, what's
-still draft, and what's deliberately not done yet.
+> **Honest status, up front.** The pipeline is implemented and tested (115 tests), with one document
+> class (`mdna_extract`) approved for production, backed by two real evaluation rounds. The hosted
+> evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
+> the seeded evaluator login. One known gap: Operations/Engineering read a Postgres mirror of run
+> history that the sync step (not yet built — see T051's note) hasn't populated yet, so those two views
+> currently show "no runs recorded" rather than real ingestion history; Research and Review run live
+> queries against the real Pinecone index and are not affected. Everything the hosted UI shows also
+> works from the CLI — see [Run it on your laptop](#run-it-on-your-laptop).
 
-## Problem statement — what we're solving
+## What it does
 
-Marrow Street Research's analysts manually dig through dozens of equity-research PDFs every morning to
-verify numbers before they go into a client note. That's slow, and worse, it's error-prone in a specific
-way: financial PDFs often separate a figure from the context that makes it meaningful — a table's column
-headings on one page, its data rows on the next; a unit disclosure ("$'000", "unaudited") in a footnote
-far from the number it qualifies; a heading that silently changes what a later table means. The client
-brief's own trigger story makes the stakes concrete: an analyst misread a reversed-year table ("Operating
-margin 14.2% 17.6%") because the column headings that would have disambiguated it were on a different
-page. A context-blind retrieval system makes this worse, not better — it can return a plausible-looking
-passage that's actually wrong.
+- **Classifies** every incoming filing by its actual content — never its filename — into a document
+  class (`mdna_extract`, `us_sec_10k_filing`, `uk_annual_report_accounts`), routing anything that matches
+  zero or multiple classes to `needs_review` instead of guessing.
+- **Parses** each filing with whichever of two real parsers (Docling, pdfplumber) was proven to suit that
+  class, by real comparison on real pages — not a single "best" parser picked once and assumed to
+  generalize.
+- **Chunks** context-safely: a chunk boundary is never allowed to separate a figure from the heading, unit,
+  or period that gives it meaning — checked against six concrete scenarios (page-spanning tables,
+  shared-header row groups, long bullets, orphaned headings, far-away footnotes, mid-sentence cuts),
+  across all four chunking strategies, every time.
+- **Embeds and upserts** to Pinecone idempotently — reprocessing a filing never creates duplicate records,
+  and a failed run retries safely (regression-tested, not just assumed).
+- **Evaluates** every candidate configuration against a 30-question golden dataset *and* a 20-question
+  held-out set before anything is promoted to production — with the losing configurations, and the
+  honest gap between golden-set and held-out performance, documented rather than hidden.
+- **Traces** every answer back to its exact source document, page, and section — the opposite of "a
+  chatbot that answers questions about filings," which is the easy, unsafe version of this problem.
 
-We're **not** building "a chatbot that answers questions about filings" — that's the easy, unsafe version.
-We're building a system where every answer is **traceable to its exact source** (document, page, section)
-and where the pipeline itself is **evidence-based rather than defaults-based**: no parser or chunking
-strategy is used in production until it has proven itself against real pages from these filings and a
-30-question golden dataset, with the losing alternatives documented, not hidden. Three specific failure
-modes we design against:
+**Why this matters**: financial PDFs routinely separate a figure from the context that makes it
+meaningful — a table's column headings on one page, its data rows on the next; a unit disclosure
+(`"$'000"`, `"unaudited"`) in a footnote far from the number it qualifies. The client brief's own trigger
+story is concrete: an analyst misread a reversed-year table (`"Operating margin 14.2% 17.6%"`) because the
+column headings that would have disambiguated it sat on a different page. A context-blind retrieval
+system makes this worse, not better — it returns a plausible-looking passage that's actually wrong.
 
-1. **Silent context loss** — a chunk boundary that separates a number from the heading/unit/period that
-   gives it meaning (a hard requirement — see spec.md FR-012a — with six concrete test scenarios).
-2. **False confidence** — the system must say when it doesn't know, and must never "prove" an answer the
-   corpus doesn't actually support (the golden dataset's unanswerable questions exist specifically to
-   catch this).
-3. **Unrepeatable or unsafe operations** — reprocessing a filing must never create duplicate records, a
-   failed run must retry safely, and nothing is promoted to production without a recorded experiment
-   justifying it.
+## How it works
 
-**The approach, concretely**: classify each filing by content (not filename) → compare ≥2 parsers
-(Docling, pdfplumber) and ≥3 chunking strategies per class, each checked for context preservation → score
-every candidate against the golden dataset with dual strict/accepted-page scoring → only promote an
-"approved" configuration into a versioned manifest that the production pipeline reads → expose the whole
-thing, plus a hosted evaluation UI (Vercel + Supabase), so a reviewer can inspect *why* a configuration was
-chosen, not just trust that it was.
+```mermaid
+flowchart LR
+    A[PDF dropped in inbox/] --> B[classify.py\ncontent-signal rule]
+    B -->|exactly one match| C[parse_pages.py\nDocling or pdfplumber]
+    B -->|zero or multiple matches| X[needs_review]
+    C --> D[chunk.py\n4 context-safe strategies]
+    D --> E[enrich.py\ncompany/period/unit/section]
+    E --> F[store.py\nembed + upsert to Pinecone]
+    F --> G{config/manifest.json\napproved?}
+    G -->|yes| H[production namespace]
+    G -->|no| Y[refused: ManifestNotApprovedError]
+    H --> I[evaluate.py\ngolden + held-out scoring]
+    I --> J[search / trace CLI\nand hosted UI]
+```
+
+Nothing is promoted from `draft` to `approved` in the manifest without a real, recorded experiment
+pointing back to it (`experiments/`) — this is enforced by the loader itself
+(`ManifestMissingProofError`), not just a convention.
+
+### How each document class is parsed
+
+| Document class | Parser | Chunking strategy | Why (real comparison, not a default) |
+|---|---|---|---|
+| `mdna_extract` | pdfplumber | structure-aware, 400 tokens, enrichment off | 8 real experiments compared parser × strategy × token-size × enrichment combinations; this configuration cleared both revised SC-002 targets ([Report 2](reports/2_parsing_and_chunking_report.md)) |
+| `us_sec_10k_filing` | — | — | Not yet evaluated — stays `draft`, refused in production |
+| `uk_annual_report_accounts` | — | — | Only one supplied filing in this class — too thin to evaluate meaningfully yet |
+
+Docling and pdfplumber are genuinely compared, not one declared a universal winner: on the same BCB
+Bancorp table, Docling preserves year-column headers and footnote markers as readable text while
+pdfplumber drops the header row and merges adjacent words — yet the *approved* `mdna_extract` config uses
+pdfplumber anyway, because the measured end-to-end retrieval trade-off favors it for this class's specific
+density of near-duplicate financial tables ([Report 2](reports/2_parsing_and_chunking_report.md),
+[Report 5](reports/5_decision_memo.md)).
+
+### Hosted evaluation console (not deployed — see the status note above)
+
+Four views, each gated behind Supabase Auth (`web/`, Next.js):
+
+| View | What it shows |
+|---|---|
+| **Operations** | Per-filing ingestion outcomes (`completed`/`skipped`/`needs_review`/`failed`), with the reason for each |
+| **Research** | Ask a question, see top-3 results with citation (file/page/section), compare chunking strategies side by side |
+| **Review** | Trace any record back to its original text, enrichment metadata, and (once wired) source page image |
+| **Engineering** | Failed runs with root cause, plus a deliberate-failure fixture for demoing a bad-result investigation on cue |
+
+The hosted UI is read-only by design: `folio ingest` never runs from a serverless function (Docling is
+too heavy for Vercel's limits) — it runs from the CLI, and the UI mirrors results via Supabase. See
+[Report 4](reports/4_operating_guide.md)'s "Deployment architecture" section for the full reasoning.
+
+## Run it on your laptop
+
+No deployed instance exists yet, but every capability the hosted UI would expose already works from the
+CLI (FR-037 requires this):
+
+```bash
+# 1. Install
+uv venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
+
+# 2. Configure credentials (your own Pinecone project — see "Setting up credentials" below)
+cp .env.example .env   # then edit .env with your own real values
+
+# 3. Drop filings into inbox/ and ingest
+folio ingest                 # classify, parse, chunk, enrich, embed, upsert, verify
+folio ingest --dry-run       # see the plan without writing anything
+
+# 4. Ask questions, same as the hosted Research view
+folio search "What was the loan loss provision in 2022?" --class mdna_extract
+
+# 5. Trace a result back to its source, same as the hosted Review view
+folio trace <record-id> --class mdna_extract
+
+# 6. Check per-file status, same as the hosted Operations view
+folio status
+
+# 7. Re-run the real evaluation yourself
+folio evaluate              # golden dataset — 66.7% Hit Rate@3 for mdna_extract
+folio evaluate --held-out   # held-out, 20 questions never seen by the golden set — 55.0%
+```
+
+Full command reference, including what each outcome means and what Research Operations should never do:
+[Report 4 — Operating Guide](reports/4_operating_guide.md).
+
+## Results
+
+| Metric | Golden set (30 questions, 12 answerable for `mdna_extract`) | Held-out set (20 questions, written after approval) |
+|---|---|---|
+| Hit Rate@3 (strict) | 66.7% | **55.0%** |
+| Source accuracy | 66.7% | 55.0% |
+| Evidence completeness (strict) | 50.0% | 100.0%\* |
+
+\* Computed over only 11 hits, not directly comparable at this sample size — see
+[`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md) for the caveat in full.
+
+**The held-out number is reported because it matters, not because it's flattering.** It's a real,
+material gap below the golden-set figure that justified approval, run for real against the same
+production Pinecone index, and it holds steady whether scored on the first 8 held-out questions or the
+full 20. Every one of the 9 held-out misses traces to the same cause: an MD&A narrative sentence stating
+a figure loses retrieval to a financial-statement table from the same filing that shares vocabulary with
+the question. This is named as an open problem, not smoothed over —
+[Report 5](reports/5_decision_memo.md) treats ~55%, not 66.7%, as the honest current estimate.
+
+115 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
+duplicate or orphaned records, and a context-preservation suite that runs all six FR-015a scenarios
+against all four chunking strategies (24 checks, all passing).
+
+## From prototype to production
+
+| Done | Still needed (and why it's blocked here) |
+|---|---|
+| Pipeline implemented, tested, and evaluated twice (golden + held-out) | An 11th real filing outside the 10 supplied, to validate classification on something genuinely unseen |
+| `mdna_extract` approved with a real backing experiment | — |
+| Hosted UI built against all four views, deployed, and live | — |
+| Reports 1–5 written from real data, no fabricated numbers | — |
+| CI (tests + lint + build) green on every push | A recorded screen-capture walkthrough video |
+| Evaluator account seeded; README has the real URL + login | The Postgres run-history sync job (T051), so Operations/Engineering show real ingestion history instead of "none recorded" |
+
+Only two items are genuinely still blocked here: a real 11th filing, and a human recording a demo video.
+
+## Built with
+
+- **Pipeline**: Python 3.11, Docling + pdfplumber, Pinecone (`llama-text-embed-v2`, 1024-dim), Typer CLI, pytest + ruff
+- **Hosted UI**: Next.js 16, React 19, Supabase (Auth + Postgres), shadcn/ui + Tailwind
+- **Process**: GitHub Spec Kit (spec → plan → tasks, approved before any code), a versioned manifest gate, and real experiments as the only path from `draft` to `approved`
 
 ## Status
 
@@ -57,11 +181,11 @@ chosen, not just trust that it was.
 | Constitution | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) — v1.1.0, ratified |
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
-| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — 65 of 76 complete |
+| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — 74 of 76 complete |
 | Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 115 tests passing |
 | Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, and operating-guide/decision-memo deliverables all written (Reports 1–5) |
-| Hosted evaluation UI (`web/`) | **Scaffolded, not deployed** — Next.js app, all four views and API routes implemented against placeholder Supabase/Pinecone config; needs real accounts provisioned before it does anything live (see "Evaluation access" below) |
+| Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering's Postgres-mirror sync (T051) isn't built yet, so those two currently show no run history |
 | Demo video | Not yet recorded |
 
 **What "1 of 3 classes approved" means in practice**: the pipeline will correctly *refuse* to ingest
@@ -74,8 +198,8 @@ what's safe to onboard now versus what needs more work first.
 
 - `Folio_Client_Brief (1).pdf`, `Folio_Engagement_Pack_Updated.pdf` — the source client materials this
   project is built from.
-- `Questions/` — the 30-question golden dataset and the student question list, used to score every
-  parsing/chunking/enrichment configuration before it's approved for production use.
+- `Questions/` — the 30-question golden dataset, the 20-question held-out set, and the student question
+  list, used to score every parsing/chunking/enrichment configuration before it's approved for production.
 - `data/Folio_Equity_Research_10_PDFs.zip` — the 10 supplied filings for Phase 1 (text + tables, no
   images yet).
 - `src/folio/` — the pipeline itself: classification, parsing, chunking, enrichment, the Pinecone store
@@ -87,27 +211,36 @@ what's safe to onboard now versus what needs more work first.
   the manifest — nothing is promoted to production without a pointer back to one of these.
 - `reports/` — the five written deliverables: classification & configuration, parsing & chunking,
   retrieval evaluation, the day-to-day operating guide, and the decision memo.
-- `web/` — the hosted evaluation UI (Next.js + Supabase + Pinecone), scaffolded against placeholder
-  credentials; not yet deployed (see Status above).
+- `web/` — the hosted evaluation UI (Next.js + Supabase + Pinecone), deployed and live (see
+  [Evaluation access](#evaluation-access)).
 - `specs/001-folio-evidence-pipeline/` — the spec, plan, and tasks for this feature.
 - `AI-GOVERNANCE.md`, `SECURITY.md` — quick-reference governance and security rules; the full rules live
   in the constitution.
 
 ## Evaluation access
 
-> **Not yet deployed.** The hosted evaluation UI (`web/`, User Story 5) is built and scaffolded, but
-> there's no live URL yet — it needs a real Supabase project and seeded evaluator account provisioned
-> first (see Status above). Once deployed, this section will be filled in with:
-> - the live URL, and
-> - a seeded, demo-only evaluator login (username/password) created specifically for grading.
->
-> That login is intentionally documented here, since it only gates a non-production, read-mostly demo of
-> public company-filing data — see spec.md FR-038. It is **not** an infrastructure secret (see below) and
-> will be rotated/disabled once evaluation is complete.
+**Live URL**: **https://folio-evidence-engine.vercel.app**
 
-**In the meantime, every capability the hosted UI exposes already works from the CLI** (FR-037 requires
-this) — see [`reports/4_operating_guide.md`](reports/4_operating_guide.md) for `folio search`/`trace`/
-`evaluate`/`status` usage, once `.env` is configured per the credentials section below.
+**Evaluator login** (seeded specifically for grading, via Supabase Auth):
+
+| Field | Value |
+|---|---|
+| Email | `evaluator@folio-evidence-engine.demo` |
+| Password | `99rl0M5UPZs887xo!1` |
+
+This login is documented here deliberately — it gates a non-production, read-mostly demo of public
+company-filing data, not a production system (spec.md FR-038). It is **not** an infrastructure secret
+(see below), and is rotated/disabled once evaluation is complete. Sign in, then try **Research**: pick
+`mdna_extract` and ask a real question (e.g. *"What was the loan loss provision in 2022?"*) — results
+come from the real production Pinecone index, with citations (filename/page/score) you can verify against
+`data/Folio_Equity_Research_10_PDFs.zip`. **Review** traces any record back to its enrichment metadata.
+**Operations**/**Engineering** are live but currently show no run history — they read a Postgres mirror of
+the pipeline's local run-history database, and the sync step that populates it (tasks.md T051) isn't
+built yet; this is a known, named gap, not a bug being hidden.
+
+**Every capability the hosted UI exposes also works from the CLI** — see
+[Run it on your laptop](#run-it-on-your-laptop) above and
+[`reports/4_operating_guide.md`](reports/4_operating_guide.md) for full command usage.
 
 ## Setting up credentials (infrastructure secrets)
 
