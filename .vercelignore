@@ -1,7 +1,10 @@
 # Keep deployments lean: these aren't needed to build/run web/, and some are large.
-data/
-tests/
-experiments/
+# Anchored to the repo root (leading /) -- an unanchored "data/" also matched web/lib/data/
+# (the wordninja word-list JSON display-text.ts actually needs), silently excluding it from
+# every deploy and breaking the build with "Module not found" on Vercel's build machine only.
+/data/
+/tests/
+/experiments/
 *.pdf
 web/.next/
 web/node_modules/
