@@ -1,0 +1,8 @@
+{
+  "files": 5,
+  "total_seconds": 95.82117986679077,
+  "parser": "pdfplumber",
+  "chunking_strategy": "recursive",
+  "max_tokens": 400,
+  "enrichment_enabled": false
+}

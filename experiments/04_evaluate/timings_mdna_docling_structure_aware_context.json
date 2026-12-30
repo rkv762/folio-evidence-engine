@@ -1,0 +1,8 @@
+{
+  "files": 5,
+  "total_seconds": 255.4358332157135,
+  "parser": "docling",
+  "chunking_strategy": "structure_aware_context",
+  "max_tokens": 400,
+  "table_context_sentences": 2
+}

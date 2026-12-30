@@ -1,0 +1,150 @@
+"""Unit tests for store.py's own logic (batching, read-back polling) — no live Pinecone needed.
+
+A real Pinecone index was separately smoke-tested by hand (create → upsert → read-back → search) against
+the project's actual account; these tests cover the wrapper's internal behavior with a fake index so the
+suite runs without credentials.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from folio.document import Record
+from folio.store import (
+    MAX_FETCH_BATCH,
+    MAX_UPSERT_BATCH,
+    IncompleteRecordError,
+    PineconeStore,
+    VectorRecord,
+    validate_records_complete,
+)
+
+
+def _store_with_fake_index(fake_index) -> PineconeStore:
+    store = PineconeStore(api_key="fake", index_name="fake-index")
+    store._index = fake_index
+    return store
+
+
+def test_upsert_splits_into_batches_at_the_documented_limit():
+    fake_index = MagicMock()
+    store = _store_with_fake_index(fake_index)
+
+    records = [
+        VectorRecord(id=f"r{i}", values=[0.0], metadata={}) for i in range(MAX_UPSERT_BATCH + 10)
+    ]
+    store.upsert(records, namespace="ns")
+
+    assert fake_index.upsert.call_count == 2
+    first_call_vectors = fake_index.upsert.call_args_list[0].kwargs["vectors"]
+    second_call_vectors = fake_index.upsert.call_args_list[1].kwargs["vectors"]
+    assert len(first_call_vectors) == MAX_UPSERT_BATCH
+    assert len(second_call_vectors) == 10
+
+
+def test_read_back_returns_only_what_fetch_actually_reports(monkeypatch):
+    fake_index = MagicMock()
+    fake_index.fetch.return_value = SimpleNamespace(vectors={"a": object(), "b": object()})
+    store = _store_with_fake_index(fake_index)
+
+    found = store.read_back(["a", "b", "c"], namespace="ns", max_wait_seconds=0)
+
+    assert found == {"a", "b"}
+    assert "c" not in found
+
+
+def test_read_back_splits_many_ids_into_batches_to_avoid_a_url_length_limit():
+    """Real-world regression: index.fetch() puts ids in the URL, and a single call with ~250+ ids
+    hit a real 414 Request-URI Too Large against the live Pinecone API (see
+    experiments/04_evaluate/EVALUATION_FINDINGS.md). A single giant fetch() call must never happen.
+    """
+    fake_index = MagicMock()
+    fake_index.fetch.return_value = SimpleNamespace(vectors={})
+    store = _store_with_fake_index(fake_index)
+    ids = [f"id{i}" for i in range(MAX_FETCH_BATCH + 10)]
+
+    store.read_back(ids, namespace="ns", max_wait_seconds=0)
+
+    assert fake_index.fetch.call_count == 2
+    first_call_ids = fake_index.fetch.call_args_list[0].kwargs["ids"]
+    second_call_ids = fake_index.fetch.call_args_list[1].kwargs["ids"]
+    assert len(first_call_ids) == MAX_FETCH_BATCH
+    assert len(second_call_ids) == 10
+
+
+def test_fetch_one_returns_metadata_for_an_existing_record():
+    fake_index = MagicMock()
+    fake_index.fetch.return_value = SimpleNamespace(
+        vectors={"r1": SimpleNamespace(metadata={"filename": "a.pdf", "page_start": 3})}
+    )
+    store = _store_with_fake_index(fake_index)
+
+    result = store.fetch_one("r1", namespace="ns")
+
+    assert result == {"id": "r1", "metadata": {"filename": "a.pdf", "page_start": 3}}
+    fake_index.fetch.assert_called_once_with(ids=["r1"], namespace="ns")
+
+
+def test_fetch_one_returns_none_for_a_missing_record():
+    fake_index = MagicMock()
+    fake_index.fetch.return_value = SimpleNamespace(vectors={})
+    store = _store_with_fake_index(fake_index)
+
+    assert store.fetch_one("missing", namespace="ns") is None
+
+
+def test_search_passes_through_no_filters_top_k(monkeypatch):
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[SimpleNamespace(id="x", score=0.9, metadata={"page": 1})]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1, 0.2], namespace="ns", top_k=3)
+
+    fake_index.query.assert_called_once_with(
+        vector=[0.1, 0.2], top_k=3, namespace="ns", include_metadata=True
+    )
+    assert results == [{"id": "x", "score": 0.9, "metadata": {"page": 1}}]
+
+
+def _complete_record(**overrides) -> Record:
+    defaults = {
+        "record_id": "r1",
+        "document_id": "d1",
+        "manifest_version": "1.0.0",
+        "filename": "a.pdf",
+        "page_start": 1,
+        "page_end": 1,
+        "section": "Intro",
+        "position": 0,
+    }
+    defaults.update(overrides)
+    return Record(**defaults)
+
+
+def test_validate_records_complete_accepts_a_fully_populated_record():
+    validate_records_complete([_complete_record()])  # must not raise
+
+
+def test_validate_records_complete_rejects_a_blank_filename():
+    with pytest.raises(IncompleteRecordError, match="filename"):
+        validate_records_complete([_complete_record(filename="  ")])
+
+
+def test_validate_records_complete_rejects_an_invalid_page_range():
+    with pytest.raises(IncompleteRecordError, match="page range"):
+        validate_records_complete([_complete_record(page_start=5, page_end=2)])
+
+
+def test_validate_records_complete_rejects_a_negative_position():
+    with pytest.raises(IncompleteRecordError, match="position"):
+        validate_records_complete([_complete_record(position=-1)])
+
+
+def test_validate_records_complete_accepts_an_empty_section():
+    """SC-003 requires section never be None, but "" is honest when no heading exists yet."""
+    validate_records_complete([_complete_record(section="")])

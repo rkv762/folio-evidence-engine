@@ -1,0 +1,105 @@
+{
+  "total_answerable": 12,
+  "hit_rate_at_3_strict": 0.4166666666666667,
+  "hit_rate_at_3_accepted": 0.4166666666666667,
+  "evidence_completeness_strict": 0.6,
+  "source_accuracy": 0.4166666666666667,
+  "per_question": [
+    {
+      "question_id": "FOLIO-004",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-006",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": false,
+      "source_accurate": true,
+      "primary_miss_cause": "chunking_or_enrichment"
+    },
+    {
+      "question_id": "FOLIO-007",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-008",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-010",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "FOLIO-014",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-016",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-017",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": true,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "FOLIO-018",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "FOLIO-019",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "FOLIO-022",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": false,
+      "source_accurate": true,
+      "primary_miss_cause": "chunking_or_enrichment"
+    },
+    {
+      "question_id": "FOLIO-024",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    }
+  ]
+}

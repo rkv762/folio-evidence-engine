@@ -1,0 +1,7 @@
+{
+  "files": 5,
+  "total_seconds": 407.6697108745575,
+  "parser": "pdfplumber",
+  "chunking_strategy": "structure_aware",
+  "max_tokens": 400
+}

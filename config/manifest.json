@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "classes": {
+    "us_sec_10k_filing": {
+      "document_class": "us_sec_10k_filing",
+      "status": "draft",
+      "parser": "docling",
+      "chunking_strategy": "structure_aware",
+      "justifying_experiment": null,
+      "namespace": "us_sec_10k_filing_v1"
+    },
+    "uk_annual_report_accounts": {
+      "document_class": "uk_annual_report_accounts",
+      "status": "draft",
+      "parser": "docling",
+      "chunking_strategy": "structure_aware",
+      "justifying_experiment": null,
+      "namespace": "uk_annual_report_accounts_v1"
+    },
+    "mdna_extract": {
+      "document_class": "mdna_extract",
+      "status": "approved",
+      "parser": "pdfplumber",
+      "chunking_strategy": "structure_aware",
+      "max_tokens": 400,
+      "enrichment_enabled": false,
+      "justifying_experiment": "experiments/04_evaluate/EVALUATION_FINDINGS.md",
+      "namespace": "mdna_extract_v1"
+    }
+  }
+}

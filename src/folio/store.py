@@ -1,0 +1,207 @@
+"""Pinecone client wrapper — plan.md LLD §9 (Record ID & idempotency), T013.
+
+Everything here is namespace-scoped (FR-021: one namespace per experiment during the lab, one per
+approved config in production) and every write is followed by a read-back check (FR-027/SC-004/SC-005)
+rather than trusting the upsert call's own success response, since Pinecone writes are eventually
+consistent.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass
+
+from pinecone import Pinecone, ServerlessSpec
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+
+from .document import Record
+
+EMBEDDING_MODEL = "llama-text-embed-v2"  # FR-017 — fixed across all experiments
+EMBEDDING_DIMENSION = 1024
+EMBEDDING_TOKEN_LIMIT = 2048  # llama-text-embed-v2's documented per-input limit
+MAX_UPSERT_BATCH = 1000  # Pinecone's documented per-request record limit
+MAX_EMBED_BATCH = 96  # Pinecone-hosted embedding's documented per-request input limit
+MAX_FETCH_BATCH = 100  # index.fetch() puts ids in the URL; keeps requests well under a 414 limit
+
+
+@dataclass
+class VectorRecord:
+    id: str
+    values: list[float]
+    metadata: dict
+
+
+class IncompleteRecordError(ValueError):
+    """T040/SC-003: a Record is missing required source attribution — refused rather than
+    silently written with a blank field."""
+
+
+def validate_records_complete(records: list[Record]) -> None:
+    """Call before upsert (T013/T040): 100% of records in the index must carry a filename, page
+    range, section, and position (SC-003) — Pydantic's field types already reject `None` for
+    filename/page_start/page_end/position, so this checks the business-rule completeness those
+    types alone don't: a non-blank filename, a valid (start <= end, >= 1) page range, and a
+    non-negative position. `section` is a `str` (never `None`, see document.py), so the only way
+    it could fail this check is a future change loosening its type.
+    """
+    for r in records:
+        if not r.filename.strip():
+            raise IncompleteRecordError(f"record {r.record_id}: missing filename")
+        if r.page_start < 1 or r.page_end < r.page_start:
+            raise IncompleteRecordError(
+                f"record {r.record_id}: invalid page range {r.page_start}-{r.page_end}"
+            )
+        if r.section is None:
+            raise IncompleteRecordError(f"record {r.record_id}: missing section")
+        if r.position < 0:
+            raise IncompleteRecordError(f"record {r.record_id}: invalid position {r.position}")
+
+
+class PineconeStore:
+    """Thin wrapper — no pipeline logic lives here, only Pinecone mechanics."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        index_name: str | None = None,
+        cloud: str | None = None,
+        region: str | None = None,
+    ) -> None:
+        self._api_key = api_key or os.environ["PINECONE_API_KEY"]
+        self._index_name = index_name or os.environ.get("PINECONE_INDEX_NAME", "folio-evidence")
+        self._cloud = cloud or os.environ.get("PINECONE_CLOUD", "aws")
+        self._region = region or os.environ.get("PINECONE_REGION", "us-east-1")
+        self._client = Pinecone(api_key=self._api_key)
+        self._index = None
+
+    def ensure_index(self, *, dimension: int = EMBEDDING_DIMENSION) -> None:
+        """Create the index if it doesn't exist yet. Idempotent — safe to call every run."""
+        existing = {idx["name"] for idx in self._client.list_indexes()}
+        if self._index_name not in existing:
+            self._client.create_index(
+                name=self._index_name,
+                dimension=dimension,
+                metric="cosine",
+                spec=ServerlessSpec(cloud=self._cloud, region=self._region),
+            )
+            # Serverless index creation is near-instant but not synchronous; poll until ready.
+            while not self._client.describe_index(self._index_name).status["ready"]:
+                time.sleep(1)
+        self._index = self._client.Index(self._index_name)
+
+    def _get_index(self):
+        if self._index is None:
+            self.ensure_index()
+        return self._index
+
+    @retry(
+        reraise=True,
+        stop=stop_after_attempt(4),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type(Exception),
+    )
+    def upsert(self, records: list[VectorRecord], *, namespace: str) -> None:
+        """Batched upsert respecting Pinecone's per-request record limit (FR-028 generalization)."""
+        index = self._get_index()
+        for i in range(0, len(records), MAX_UPSERT_BATCH):
+            batch = records[i : i + MAX_UPSERT_BATCH]
+            index.upsert(
+                vectors=[
+                    {"id": r.id, "values": r.values, "metadata": r.metadata} for r in batch
+                ],
+                namespace=namespace,
+            )
+
+    def read_back(
+        self, ids: list[str], *, namespace: str, max_wait_seconds: int = 30
+    ) -> set[str]:
+        """FR-027/SC-005: confirm IDs are actually present before a caller marks a file complete.
+
+        Returns the subset of `ids` that were found. Polls briefly because serverless writes are
+        eventually consistent — a fetch right after upsert can miss records that *are* there.
+
+        `index.fetch()` puts every id in the request URL, not the body — with ~250+ record ids (a
+        filing chunked finely enough) that blows past a proxy's URL-length limit and the whole call
+        fails with a 414, even though the upsert itself succeeded. Batched at MAX_FETCH_BATCH to stay
+        well under that limit regardless of how many chunks one filing produces.
+        """
+        index = self._get_index()
+        deadline = time.monotonic() + max_wait_seconds
+        found: set[str] = set()
+        remaining = list(ids)
+        first_attempt = True
+        while remaining and (first_attempt or time.monotonic() < deadline):
+            first_attempt = False
+            for i in range(0, len(remaining), MAX_FETCH_BATCH):
+                batch = remaining[i : i + MAX_FETCH_BATCH]
+                result = index.fetch(ids=batch, namespace=namespace)
+                found |= set(result.vectors.keys())
+            remaining = [i for i in remaining if i not in found]
+            if remaining and time.monotonic() < deadline:
+                time.sleep(1)
+        return found
+
+    def fetch_one(self, record_id: str, *, namespace: str) -> dict | None:
+        """FR-039/US1: resolve a single record back to its stored metadata for `folio trace`."""
+        index = self._get_index()
+        result = index.fetch(ids=[record_id], namespace=namespace)
+        vector = result.vectors.get(record_id)
+        if vector is None:
+            return None
+        return {"id": record_id, "metadata": vector.metadata}
+
+    def delete(self, ids: list[str], *, namespace: str) -> None:
+        """T046: remove a prior manifest version's now-superseded records, by id — called only
+        after the new version's records are written and read-back confirmed (never the reverse),
+        so a migration can never leave a document with zero records in the store.
+        """
+        if not ids:
+            return
+        index = self._get_index()
+        for i in range(0, len(ids), MAX_FETCH_BATCH):
+            index.delete(ids=ids[i : i + MAX_FETCH_BATCH], namespace=namespace)
+
+    def search(
+        self, query_vector: list[float], *, namespace: str, top_k: int = 3
+    ) -> list[dict]:
+        """FR-017: fixed similarity search — no filters, no reranking."""
+        index = self._get_index()
+        result = index.query(
+            vector=query_vector, top_k=top_k, namespace=namespace, include_metadata=True
+        )
+        return [
+            {"id": m.id, "score": m.score, "metadata": m.metadata} for m in result.matches
+        ]
+
+    @retry(
+        reraise=True,
+        stop=stop_after_attempt(4),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type(Exception),
+    )
+    def embed(
+        self, texts: list[str], *, input_type: str = "passage"
+    ) -> tuple[list[list[float]], list[int]]:
+        """FR-016: no silent truncation — Pinecone's own 'END' truncation mode is used so a call
+        never hard-fails on an oversized input, but every index whose *approximate* token count
+        exceeds `EMBEDDING_TOKEN_LIMIT` is detected and returned, not silently accepted as if the
+        full text had been embedded. Callers (pipeline.py) should flag those chunks for review.
+        """
+        from .chunk import approx_token_count  # local import: avoid a chunk<->store import cycle
+
+        truncated_indices = [
+            i for i, t in enumerate(texts) if approx_token_count(t) > EMBEDDING_TOKEN_LIMIT
+        ]
+
+        vectors: list[list[float]] = []
+        for i in range(0, len(texts), MAX_EMBED_BATCH):
+            batch = texts[i : i + MAX_EMBED_BATCH]
+            response = self._client.inference.embed(
+                model=EMBEDDING_MODEL,
+                inputs=batch,
+                parameters={"input_type": input_type, "truncate": "END"},
+            )
+            vectors.extend(item.values for item in response.data)
+        return vectors, truncated_indices
