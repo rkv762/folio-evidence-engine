@@ -163,10 +163,11 @@ against all four chunking strategies (24 checks, all passing).
 | `mdna_extract` approved with a real backing experiment | — |
 | Hosted UI built against all four views, deployed, and live | — |
 | Reports 1–5 written from real data, no fabricated numbers | — |
-| CI (tests + lint + build) green on every push | A recorded screen-capture walkthrough video |
+| CI (tests + lint + build) green on every push | — |
+| Demo video recorded ([Report 6](reports/6_demo_script.md)) | — |
 | Evaluator account seeded; README has the real URL + login | The Postgres run-history sync job (T051), so Operations/Engineering show real ingestion history instead of "none recorded" |
 
-Only two items are genuinely still blocked here: a real 11th filing, and a human recording a demo video.
+Only one item is genuinely still blocked here: a real 11th filing outside the 10 supplied.
 
 ## Built with
 
@@ -181,12 +182,12 @@ Only two items are genuinely still blocked here: a real 11th filing, and a human
 | Constitution | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) — v1.1.0, ratified |
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
-| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — 74 of 76 complete |
+| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — 75 of 76 complete |
 | Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 115 tests passing |
 | Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
-| Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, and operating-guide/decision-memo deliverables all written (Reports 1–5) |
+| Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
 | Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering's Postgres-mirror sync (T051) isn't built yet, so those two currently show no run history |
-| Demo video | Not yet recorded |
+| Demo video | **Recorded** — real CLI output + real screenshots of the live hosted UI, assembled into an MP4; see [Report 6](reports/6_demo_script.md) for exactly what it shows. Stored outside the repo (`demo/`, git-ignored) per tasks.md T069 |
 
 **What "1 of 3 classes approved" means in practice**: the pipeline will correctly *refuse* to ingest
 a filing under `us_sec_10k_filing` or `uk_annual_report_accounts` today

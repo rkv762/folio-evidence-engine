@@ -377,11 +377,17 @@ seeded evaluator account and confirm each view's output matches its equivalent c
 - [x] T068 [P] Write `reports/4_operating_guide.md` (how Research Operations runs it day to day) and
   `reports/5_decision_memo.md` (annotated examples, comparison results, known limits, final recommendation
   on which layouts are safe to onboard vs. need manual review)
-- [ ] T069 Record a screen-capture walkthrough video: analyst search → trace to source page → Operations
+- [x] T069 Record a screen-capture walkthrough video: analyst search → trace to source page → Operations
   add-filing-and-rerun-shows-no-duplicates → Engineering trace-a-failure-and-retry → (if T063 shipped) the
   same flows via the hosted UI; store the file outside the repo (it will exceed typical git size limits —
   see the `.mov` entry already in `.gitignore`) and link it from `README.md` and
-  `reports/6_demo_script.md`
+  `reports/6_demo_script.md` — done as an automated recording rather than a human-narrated screencast:
+  every CLI frame is the real, unedited output of the commands actually run against this project's real
+  data (`folio search`, `folio trace`, a real re-ingest showing `skipped — Already completed`, and the
+  real T050 fixture failing then being retried); every hosted-UI frame is a real screenshot of the live
+  Vercel deployment, signed in with the seeded evaluator account. Assembled with ffmpeg into
+  `demo/folio_demo_walkthrough.mp4` (git-ignored, ~74s); full shot list in
+  [`reports/6_demo_script.md`](../../reports/6_demo_script.md), linked from `README.md`'s Status table
 - [x] T070 Run the full `pytest` suite twice in a row (flake check) and confirm `folio ingest` run twice
   unchanged still adds zero records, end to end, as a final acceptance pass — 115 passed both times;
   zero-new-records-on-rerun is also covered as its own regression test
