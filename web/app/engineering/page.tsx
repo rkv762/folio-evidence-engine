@@ -52,8 +52,9 @@ export default async function EngineeringPage() {
       <Nav />
       <main className="flex flex-1 flex-col gap-6 p-6">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>Failed runs</CardTitle>
+            <Badge variant="outline">Read-only — fixes run from the CLI, not from here</Badge>
           </CardHeader>
           <CardContent>
             {error ? (
@@ -69,7 +70,7 @@ export default async function EngineeringPage() {
                     <TableHead>Filename</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Reason</TableHead>
-                    <TableHead>Action</TableHead>
+                    <TableHead>To fix (not clickable)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -81,9 +82,8 @@ export default async function EngineeringPage() {
                         {row.reason ?? "—"}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">
-                          run <code>folio retry</code> from the CLI
-                        </Badge>
+                        <code className="rounded bg-muted px-1.5 py-0.5 text-xs">folio retry</code>
+                        <span className="ml-1 text-xs text-muted-foreground">from the CLI</span>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -94,8 +94,9 @@ export default async function EngineeringPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>T050 deliberate-failure fixture</CardTitle>
+            <Badge variant="outline">Reference only</Badge>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             <p>

@@ -64,19 +64,23 @@ export default async function OperationsPage() {
       <Nav />
       <main className="flex flex-1 flex-col gap-6 p-6">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>Run ingestion</CardTitle>
+            <Badge variant="outline">Read-only — no button on this page runs anything</Badge>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             Ingestion runs from the CLI (<code>folio ingest</code>) or its own scheduled job, not
             from this page — Docling is too heavy for a serverless function (see T064&apos;s note).
-            Results appear below once Supabase&apos;s mirrored run-history is updated.
+            This page only displays what already happened; it doesn&apos;t trigger a run. Results
+            below update after <code>folio sync</code> mirrors the latest local run history into
+            Supabase.
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>Per-file outcomes</CardTitle>
+            <Badge variant="outline">Read-only</Badge>
           </CardHeader>
           <CardContent>
             {error ? (
