@@ -1,0 +1,73 @@
+{
+  "total_answerable": 8,
+  "hit_rate_at_3_strict": 0.5,
+  "hit_rate_at_3_accepted": 0.5,
+  "evidence_completeness_strict": 1.0,
+  "source_accuracy": 0.5,
+  "per_question": [
+    {
+      "question_id": "HELDOUT-001",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-002",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-003",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-004",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-005",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-006",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-007",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": true,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-008",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    }
+  ]
+}

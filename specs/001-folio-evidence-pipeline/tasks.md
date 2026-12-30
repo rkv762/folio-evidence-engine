@@ -149,8 +149,11 @@ report that justifies it, including at least one documented losing alternative.
   experiment cycles are not yet run (see that file's "what's left" notes)
 - [x] T032 [US2] Trace every miss/partial to one primary cause — parsing, chunking, enrichment, or search
   (FR-020) — recorded in `experiments/04_evaluate/EVALUATION_FINDINGS.md`
-- [ ] T033 [US2] Write ≥8 held-out questions (beyond the 30 supplied) and run them as a final check against
-  the leading candidate configuration (FR-022) before approving any manifest entry
+- [x] T033 [US2] Write ≥8 held-out questions (beyond the 30 supplied) and run them as a final check against
+  the leading candidate configuration (FR-022) before approving any manifest entry — written, ingested, and
+  run for real against production Pinecone after the fact (approval already happened — see T034's note);
+  result is 50.0% Hit Rate@3, below the golden set's 66.7%, a real and material gap, not hidden — see
+  EVALUATION_FINDINGS.md's "Held-out check" section and `experiments/04_evaluate/mdna_extract_held_out.json`
 - [x] T034 Author `config/manifest.json` (FR-024): per-class `status: approved` entries, each with a
   pointer to the specific experiment file that justifies it — no entry may be marked `approved` without
   such a pointer (enforced by T011's validator) — `mdna_extract` approved 2026-12-30 (`pdfplumber` +

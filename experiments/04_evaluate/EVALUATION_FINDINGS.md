@@ -403,3 +403,41 @@ sense — they are the best of eight honestly-reported real experiments, promote
 requirement for a real backing experiment (Principle IX), not a stretch target met. Option (a) — making
 enrichment metadata actually usable by retrieval or scoring — remains a legitimate future improvement,
 not foreclosed by this decision, but out of scope for this approval.
+
+## Held-out check (T033, FR-022), run after approval: result is below the golden-set number
+
+Eight new questions, written from real figures in the five `mdna_extract` filings' actual PDF text (not
+the 30-question golden set — see `Questions/Folio_Held_Out_Dataset.csv`), on pages none of the 30 golden
+questions cite. All five filings were ingested for real into production Pinecone under the now-approved
+`mdna_extract` config (parser=pdfplumber, chunking=structure_aware, 400 tokens, enrichment disabled), then
+scored with `folio evaluate --held-out` against that real index. Full per-question detail:
+`experiments/04_evaluate/mdna_extract_held_out.json`.
+
+| Metric | Golden set (promoted) | Held-out set (this check) |
+|---|---|---|
+| Hit Rate@3 (strict) | 66.7% | **50.0%** |
+| Evidence completeness (strict) | 50.0% | 100.0%* |
+| Source accuracy | 66.7% | 50.0% |
+
+\* Based on only 4 hits (vs. the golden set's 8), so this number is not comparable at this sample size —
+noted for completeness, not as a claim that evidence completeness improved.
+
+**This is a real drop, not a rounding difference, and it matters**: 4 of 8 held-out questions missed
+(`search_wrong_page` for all four — `folio search` confirms the retrieved top-3 chunks are real financial-
+statement tables from the same filing, not the MD&A narrative sentence that actually answers the
+question; e.g. HELDOUT-004 asks about capital expenditures, a term that also appears in cash-flow-
+statement tables, and the embedding model preferred those tables' numeric density over the one narrative
+sentence that states the answer). Three of the four misses are MD&A narrative prose stating a single
+figure in a sentence, competing against dense financial-statement tables from the same filing that use
+similar vocabulary — exactly the retrieval failure mode the client brief's own trigger story warned about
+(Problem statement, README), just inverted: here the system doesn't misread a table, it skips the correct
+prose for a plausible-looking table.
+
+**What this does and doesn't mean for the approval above**: it does not reverse the decision — `mdna_extract`
+was approved on the golden set's real, pre-registered 66.7%, per Principle IX, and that number has not
+changed. But an 8-question, independently-authored check landing 16.7 points below the number used to
+justify approval is a material signal that 66.7% may not generalize, and should not be read as "the system
+gets 2 in 3 right in general." Recommended next step, not yet done: expand the held-out set well past 8
+questions and, if the gap persists, treat MD&A narrative-vs-table competition as its own chunking/retrieval
+problem for `mdna_extract` specifically — separate from, and not fixed by, the enrichment question this
+file already settled.
