@@ -598,3 +598,43 @@ after its own golden-set approval). The same pattern should be followed here bef
 trusted as deeply as `mdna_extract` is. FOLIO-025 (the ARCA/Armadale comparison question) can't be
 scored meaningfully until `uk_annual_report_accounts` also has an approved config — it's a real miss in
 every run above for that reason alone, not a chunking failure.
+
+### Held-out check (same day, same pattern as T033) — a real, much larger gap than `mdna_extract`'s
+
+16 new questions, written from real figures in the 4 filings' actual PDF text, on pages none of the 11
+golden questions cite (`Questions/Folio_Held_Out_Dataset.csv`, `HELDOUT-US-001`–`016`) — 4 per filing,
+same density as `mdna_extract`'s held-out set. Run for real against the production index
+(`us_sec_10k_filing_v1`, the approved `parent_child` config, after the `chunk_parent_child` fix above).
+
+| Metric | Golden set (promoted) | Held-out, 16 questions |
+|---|---|---|
+| Hit Rate@3 (strict) | 63.6% | **31.2%** |
+| Evidence completeness (strict) | 71.4% | 60.0%* |
+| Source accuracy | 63.6% | 31.2% |
+
+\* Computed over strict hits only (5 of 16), same caveat as `mdna_extract`'s own held-out check — not
+directly comparable to the golden set's denominator.
+
+**This gap (32.4 points) is more than double `mdna_extract`'s own held-out gap (11.7 points), and the
+mechanism is the same failure mode, just more severe.** 11 of 16 misses are `search_wrong_page`.
+Spot-checking with `folio search` (HELDOUT-US-001, HELDOUT-US-013) shows: a specific footnote detail
+("$42.4 million of cash equivalents consisting of money market funds," buried in Note 3 on p.59; "$3.07
+million other nonrecurring expenses... $2.61 million in loan defeasance payments," in an FFO
+reconciliation on p.30) loses to a generic, headline financial-statement table (the Balance Sheet, the
+Statement of Operations) that shares vocabulary with the question but doesn't contain the actual figure.
+**Why this is worse here than for `mdna_extract`**: the golden set's own 11 questions mostly ask about
+headline financial-statement line items (balance sheet, income statement, cash-flow totals) — exactly
+what a generic summary table is good at winning. A full 10-K has far more pages of notes than
+`mdna_extract`'s pre-extracted MD&A sections, so there are more competing generic tables and more
+distance between a buried footnote fact and the summary tables that outrank it. This is the same
+narrative/footnote-vs-table competition `002-metadata-based-retrieval` targeted for `mdna_extract` (and
+didn't solve, see that spec's write-up above) — it's not a new problem, but it's a bigger instance of it.
+
+**What this does and doesn't mean for the approval above**: it does not reverse the decision on its own
+— `us_sec_10k_filing` was approved on the golden set's real, pre-registered 63.6%, and that number hasn't
+changed. But a gap this large (31.2% vs. 63.6%, worse than a coin flip on buried facts) is a materially
+bigger signal than `mdna_extract`'s own held-out check gave, and "63.6% Hit Rate@3" should not be read as
+describing how this class performs on deep-footnote questions — only on the kind of headline-figure
+question the golden set happens to ask. Whether this is still an acceptable trade for approval, or
+whether it should move back to `needs_review`-style caution pending a fix (the same `chunk_type`-boosting
+idea, or deeper per-section chunking) is flagged here as a decision, not resolved unilaterally.

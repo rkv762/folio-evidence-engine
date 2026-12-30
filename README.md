@@ -15,9 +15,11 @@ question, read a few passages in context, and open the exact source page to veri
 into an investment note.
 
 > **Honest status, up front.** The pipeline is implemented and tested (150 tests), with two document
-> classes (`mdna_extract`, `us_sec_10k_filing`) approved for production, each backed by real evaluation
-> rounds — `mdna_extract` by two, `us_sec_10k_filing` by one so far (no held-out check yet, see
-> [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md)). The hosted
+> classes (`mdna_extract`, `us_sec_10k_filing`) approved for production, each backed by two real
+> evaluation rounds (golden + held-out). `us_sec_10k_filing`'s held-out check shows a real, material gap
+> — 63.6% Hit Rate@3 on the golden set vs. **31.2%** on 16 held-out questions, worse than `mdna_extract`'s
+> own gap and reported for the same reason: see
+> [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md). The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
 > the seeded evaluator login. Operations and Engineering read a Postgres mirror of run history, kept
 > current by a small sync job (`folio sync`, T051) — run it after an `ingest`/`retry` and those two
@@ -77,7 +79,7 @@ pointing back to it (`experiments/`) — this is enforced by the loader itself
 | Document class | Parser | Chunking strategy | Why (real comparison, not a default) |
 |---|---|---|---|
 | `mdna_extract` | pdfplumber | structure-aware, 400 tokens, enrichment off | 8 real experiments compared parser × strategy × token-size × enrichment combinations; this configuration cleared both revised SC-002 targets ([Report 2](reports/2_parsing_and_chunking_report.md)) |
-| `us_sec_10k_filing` | Docling | parent-child, 400 tokens, enrichment off | Docling vs. pdfplumber on 7 representative pages (pdfplumber detected zero tables on 3 of 4 filings); 3 chunking strategies compared for real — `parent_child` won on both Hit Rate@3 (63.6%) and evidence completeness (71.4%); enrichment measured no effect ([`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#us_sec_10k_filing-first-evaluation-cycle-2026-12-30--approved)) |
+| `us_sec_10k_filing` | Docling | parent-child, 400 tokens, enrichment off | Docling vs. pdfplumber on 7 representative pages (pdfplumber detected zero tables on 3 of 4 filings); 3 chunking strategies compared for real — `parent_child` won on both Hit Rate@3 (63.6%) and evidence completeness (71.4%); enrichment measured no effect. Held-out check (16 questions): **31.2%** — a real, larger-than-`mdna_extract`'s gap, same failure mode ([`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#us_sec_10k_filing-first-evaluation-cycle-2026-12-30--approved)) |
 | `uk_annual_report_accounts` | — | — | Only one supplied filing in this class — too thin to evaluate meaningfully yet |
 
 Docling and pdfplumber are genuinely compared, not one declared a universal winner: on the same BCB
