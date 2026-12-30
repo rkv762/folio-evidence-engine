@@ -258,6 +258,14 @@ It traces to Medallion Financial's consolidated balance sheet (p.23) — the exa
 loan-loss-provision question above can surface. Any Record ID shown in a **Research** result also
 works in **Review**; this one is just here so you don't have to search first to get one.
 
+**Try a question the data can't answer, too** — e.g. swap "2022" for a year that isn't in these
+filings (2026, say). You'll still get 3 results back, not an empty state or an error: search always
+returns its closest semantic matches, even when none of them actually answer what was asked (FR-017's
+fixed top-3, no-filters methodology — there's no separate check that the retrieved text contains the
+literal answer). That's by design, not a bug: reading the citation and judging whether it actually
+answers the question is the analyst's job, which is exactly what the filename/page/score next to each
+result, and **Review**'s full source trace, are for.
+
 Beyond these, **Operations** shows real per-file ingestion outcomes (completed/skipped/needs_review/
 failed, with reasons) and **Engineering** shows real failed runs — both read a Postgres mirror of the
 pipeline's local run history, kept current by `folio sync` (tasks.md T051).
