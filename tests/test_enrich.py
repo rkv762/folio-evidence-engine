@@ -2,7 +2,7 @@
 
 from folio.chunk import chunk
 from folio.document import ParsedBlock
-from folio.enrich import contextualize_for_embedding, enrich_chunk, enrich_chunks
+from folio.enrich import chunk_type, contextualize_for_embedding, enrich_chunk, enrich_chunks
 
 
 def _block(block_type, position, text, *, heading_path=None, table_cells=None):
@@ -113,3 +113,50 @@ def test_contextualize_for_embedding_falls_back_to_raw_text_with_no_enrichment()
     chunks = chunk([para], strategy="recursive", document_id="doc1", manifest_version="v1")
 
     assert contextualize_for_embedding(chunks[0]) == chunks[0].original_text
+
+
+def test_chunk_type_is_table_when_any_source_block_is_a_table():
+    grid = [["Year", "2022"], ["Recreation", "$ 7,365"]]
+    table = _block("table", 0, "Year | 2022\nRecreation | $ 7,365", table_cells=grid)
+    chunks = chunk([table], strategy="recursive", document_id="doc1", manifest_version="v1")
+    blocks_by_id = {table.block_id: table}
+
+    assert chunk_type(chunks[0], blocks_by_id) == "table"
+
+
+def test_chunk_type_is_narrative_when_no_source_block_is_a_table():
+    para = _block("paragraph", 0, "Some narrative prose about the business.")
+    chunks = chunk([para], strategy="recursive", document_id="doc1", manifest_version="v1")
+    blocks_by_id = {para.block_id: para}
+
+    assert chunk_type(chunks[0], blocks_by_id) == "narrative"
+
+
+def test_chunk_type_ties_toward_table_for_a_mixed_chunk():
+    para = _block("paragraph", 0, "A narrative sentence right before a table.")
+    grid = [["Year", "2022"], ["Recreation", "$ 7,365"]]
+    table = _block("table", 1, "Year | 2022\nRecreation | $ 7,365", table_cells=grid)
+    # structure_aware_context is the one strategy that can combine a narrative block and its
+    # following table into a single chunk -- exactly the mixed case data-model.md's tie-break covers.
+    chunks = chunk(
+        [para, table],
+        strategy="structure_aware_context",
+        document_id="doc1",
+        manifest_version="v1",
+    )
+    mixed = next(c for c in chunks if set(c.source_block_ids) == {para.block_id, table.block_id})
+    blocks_by_id = {para.block_id: para, table.block_id: table}
+
+    assert chunk_type(mixed, blocks_by_id) == "table"
+
+
+def test_chunk_type_never_reads_or_touches_original_text():
+    grid = [["Year", "2022"], ["Recreation", "$ 7,365"]]
+    table = _block("table", 0, "Year | 2022\nRecreation | $ 7,365", table_cells=grid)
+    chunks = chunk([table], strategy="recursive", document_id="doc1", manifest_version="v1")
+    blocks_by_id = {table.block_id: table}
+    original = chunks[0].original_text
+
+    chunk_type(chunks[0], blocks_by_id)
+
+    assert chunks[0].original_text == original

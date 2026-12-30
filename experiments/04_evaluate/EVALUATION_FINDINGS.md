@@ -444,3 +444,64 @@ mid-50s%. Recommended next step, not yet done: treat MD&A narrative-vs-table com
 chunking/retrieval problem for `mdna_extract` specifically (e.g. a reranker, or chunk-level boosting for
 narrative text next to a number) — separate from, and not fixed by, the enrichment question this file
 already settled.
+
+## Eighth run (002-metadata-based-retrieval, 2026-12-30): metadata-based narrative boosting — mixed, net zero, not promoted
+
+The recommended next step above (chunk-level boosting for narrative text) was specified, reviewed, and
+implemented as its own pre-registered experiment (`specs/002-metadata-based-retrieval/`), per
+Constitution Principle IX. Mechanism: a new `chunk_type` ("table"/"narrative") metadata field, computed
+at ingest from existing structural data (`enrich.py`'s `has_table` detection) and persisted on every
+record without touching `original_text` or the embedded text in any way; a new, explicitly opt-in
+`PineconeStore.search(mode="narrative_boosted")` that widens the candidate pool to `top_k * 4` and
+promotes a "narrative" candidate above a competing "table" candidate when its raw score is within
+`BOOST_MARGIN = 0.05` of it. The existing fixed-similarity path (FR-017) is unchanged and remains the
+default — this is additive, not a replacement.
+
+One variable changed, per Principle IX: all five `mdna_extract` filings were re-ingested into the real
+production index (`mdna_extract_v1`, the same namespace used for every prior run in this file) under
+the unchanged manifest version, parser (`pdfplumber`), chunking strategy (`structure_aware`, 400
+tokens), and embedding model (`llama-text-embed-v2`) — confirmed by `folio trace` returning byte-for-
+byte identical chunk text before and after, and by the baseline evaluation run below exactly
+reproducing the already-recorded numbers.
+
+| Metric | Golden (fixed, baseline) | Golden (`narrative_boosted`) | Held-out (fixed, baseline) | Held-out (`narrative_boosted`) |
+|---|---|---|---|---|
+| Hit Rate@3 (strict) | 66.7% (12 answerable) | 66.7% (unchanged) | 55.0% (20 answerable) | 55.0% (unchanged) |
+| Evidence completeness (strict) | 50.0% | 50.0% | 100.0%* | 100.0%* |
+| Source accuracy | 66.7% | 66.7% | 55.0% | 55.0% |
+
+\* Same caveat as the original held-out check: computed over strict hits only, not directly comparable
+to the golden set's denominator.
+
+**The aggregate numbers look like a no-op, but they aren't one** — the held-out miss set actually
+changed underneath an unchanged total: HELDOUT-004 (CSG Systems's 2022 capex, ground truth a narrative
+sentence: "Our annual capital expenditures for software, property and equipment for 2022 and 2021 were
+$37.0 million...") flipped from a miss to a hit, exactly the mechanism this feature targets. But
+HELDOUT-009 (BCB Bancorp's 2022 income tax provision, also answered by a narrative sentence) flipped
+from a hit to a miss — one win, one new loss, netting to the same 9/20.
+
+Direct inspection of HELDOUT-009's retrieval (`store.search` called by hand for both modes) shows
+exactly why: under `fixed`, BCB Bancorp's correct table chunk (p.4-5, score 0.5181) was the 3rd result.
+Under `narrative_boosted`, a *narrative* chunk from a **different filing entirely**
+(CSG Systems's own "Income Taxes" section, p.40, score 0.4939 — about CSG's taxes, not BCB's) scored
+within `BOOST_MARGIN` of BCB's correct table chunk and was promoted ahead of it, displacing the right
+answer. The boost rule only checks "is this candidate's type narrative and is its score close to a
+competing table candidate's" — it has no way to tell that the narrative candidate is irrelevant to the
+question's actual subject, only that its raw similarity score happened to land close enough.
+
+**On the previously-miss-tagged subset specifically** (the 4 golden misses + 9 held-out misses this
+file's own prior runs identify, 13 questions total): 0/13 (0%) under `fixed`, 1/13 (7.7%) under
+`narrative_boosted` — SC-002's bar (measurable improvement on the targeted subset) is technically met,
+by exactly one question.
+
+**Recommendation: do not promote.** SC-002 passing by one question does not outweigh what SC-003 is
+actually designed to catch: this is precisely "a win on a previously-missed question traded for a new
+loss on a previously-correct one," even though the net aggregate rate conceals it. A margin-based boost
+that cannot tell a relevant narrative candidate from an irrelevant one from a different filing entirely
+is not a safe mechanism to ship as `mdna_extract`'s default, regardless of the flat top-line number.
+`config/manifest.json` is left unchanged; `mode="fixed"` remains the only mode any production path
+uses. The `narrative_boosted` mode itself stays in the codebase, tested and available, for a future
+attempt that adds a same-document (or same-entity) constraint to the boost — restricting a promoted
+narrative candidate to come from the same filing as the table candidate it would displace is the
+most direct fix for the exact failure mode HELDOUT-009 demonstrates, and is a natural next experiment,
+not implemented here (out of this spec's scope — see `specs/002-metadata-based-retrieval/spec.md`).

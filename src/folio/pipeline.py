@@ -18,7 +18,7 @@ import pdfplumber
 from .chunk import chunk as chunk_blocks
 from .classify import classify_document
 from .document import Chunk, ParsedBlock, Record, document_id_from_bytes
-from .enrich import enrich_chunks
+from .enrich import chunk_type, enrich_chunks
 from .manifest import Manifest, ManifestNotApprovedError
 from .parse_pages import parse
 from .run_history import RunHistory
@@ -296,6 +296,9 @@ def ingest_document(
                         "original_text": c.original_text,
                         "strategy": c.strategy,
                         "source_block_ids": ",".join(c.source_block_ids),
+                        # 002-metadata-based-retrieval FR-001: computed unconditionally, not gated
+                        # by entry.enrichment_enabled -- a structural fact, not an enrichment.
+                        "chunk_type": chunk_type(c, blocks_by_id),
                         **c.enrichment,
                     },
                 )
