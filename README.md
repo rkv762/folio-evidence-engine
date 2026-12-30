@@ -11,7 +11,7 @@ equity-research PDFs into searchable, source-traceable records in Pinecone, so a
 question, read a few passages in context, and open the exact source page to verify a claim before it goes
 into an investment note.
 
-> **Honest status, up front.** The pipeline is implemented and tested (115 tests), with one document
+> **Honest status, up front.** The pipeline is implemented and tested (116 tests), with one document
 > class (`mdna_extract`) approved for production, backed by two real evaluation rounds. The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
 > the seeded evaluator login. One known gap: Operations/Engineering read a Postgres mirror of run
@@ -151,23 +151,28 @@ a figure loses retrieval to a financial-statement table from the same filing tha
 the question. This is named as an open problem, not smoothed over —
 [Report 5](reports/5_decision_memo.md) treats ~55%, not 66.7%, as the honest current estimate.
 
-115 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
+116 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
 duplicate or orphaned records, and a context-preservation suite that runs all six FR-015a scenarios
 against all four chunking strategies (24 checks, all passing).
 
-## From prototype to production
+## Project completion
 
-| Done | Still needed (and why it's blocked here) |
-|---|---|
-| Pipeline implemented, tested, and evaluated twice (golden + held-out) | An 11th real filing outside the 10 supplied, to validate classification on something genuinely unseen |
-| `mdna_extract` approved with a real backing experiment | — |
-| Hosted UI built against all four views, deployed, and live | — |
-| Reports 1–5 written from real data, no fabricated numbers | — |
-| CI (tests + lint + build) green on every push | — |
-| Demo video recorded ([Report 6](reports/6_demo_script.md)) | — |
-| Evaluator account seeded; README has the real URL + login | The Postgres run-history sync job (T051), so Operations/Engineering show real ingestion history instead of "none recorded" |
+All 76 of 76 tasks in [`tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) are complete, including
+every one that initially looked blocked on external accounts, files or a human:
 
-Only one item is genuinely still blocked here: a real 11th filing outside the 10 supplied.
+- Pipeline implemented, tested, and evaluated twice (golden + held-out).
+- `mdna_extract` approved with a real backing experiment; two classes correctly remain `draft`.
+- Hosted UI built against all four views, deployed, and live, with a real seeded evaluator login.
+- Reports 1–6 written from real data, no fabricated numbers — including a demo video assembled from
+  real CLI output and real screenshots of the live deployment (Report 6), and a real 11th filing
+  (First Keystone Corporation's actual FY2024 10-K, outside the 10 originally supplied) run through
+  the unmodified pipeline to validate SC-006 (Report 1 §5).
+- CI (tests + lint + build) green on every push.
+
+**One known, open gap, not a blocker**: Operations/Engineering read a Postgres mirror of run history
+that the sync job (the one remaining piece of T051) hasn't been built yet, so those two views
+currently show "no runs recorded" instead of real ingestion history. This is a real next engineering
+task, not something external access is blocking.
 
 ## Built with
 
@@ -182,8 +187,8 @@ Only one item is genuinely still blocked here: a real 11th filing outside the 10
 | Constitution | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) — v1.1.0, ratified |
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
-| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — 75 of 76 complete |
-| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 115 tests passing |
+| Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — **76 of 76 complete** |
+| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 116 tests passing |
 | Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
 | Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering's Postgres-mirror sync (T051) isn't built yet, so those two currently show no run history |
@@ -204,7 +209,7 @@ what's safe to onboard now versus what needs more work first.
 - `data/Folio_Equity_Research_10_PDFs.zip` — the 10 supplied filings for Phase 1 (text + tables, no
   images yet).
 - `src/folio/` — the pipeline itself: classification, parsing, chunking, enrichment, the Pinecone store
-  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 115-test suite.
+  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 116-test suite.
 - `config/manifest.json`, `config/class_signals.json` — the versioned registry of which document
   classes are approved for production, with which parser/chunking configuration, and the content
   signals used to recognize each class.

@@ -238,7 +238,14 @@ zero new records.
   history (T014) for per-file completed/skipped/needs_review/failed state with reasons (FR-026)
 - [x] T046 [US3] Implement the manifest-version-bump record-migration path (plan.md §LLD-5): write+confirm
   new-version records before deleting old-version ones, using run-history IDs
-- [ ] T047 [US3] Validate on an 11th filing (outside the original 10) with no code change required (SC-006)
+- [x] T047 [US3] Validate on an 11th filing (outside the original 10) with no code change required (SC-006)
+  — done with a real, public SEC filing: First Keystone Corporation's FY2024 10-K, sourced from
+  AnnualReports.com, added at `artifacts/raw_pdfs/First_Keystone_Corporation_Annual_Report.pdf`. Result:
+  `needs_review` — SC-006's second accepted branch, with a clear, specific, now-root-caused reason (a
+  newline-vs-space difference in otherwise-identical SEC boilerplate text, driven by this PDF's own
+  layout). No code changed to produce or pass this result. Full writeup, including the real reason, in
+  [`reports/1_classification_and_configuration.md`](../../reports/1_classification_and_configuration.md)
+  §5
   — either correctly classified/processed or routed to review with a clear reason — needs a real filing
   outside the supplied 10, not yet available
 

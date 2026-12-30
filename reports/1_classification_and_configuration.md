@@ -115,3 +115,39 @@ processing cost. This is an accepted trade-off, not an oversight — the `search
 unit/period/section display is a casualty of it for this class specifically, and remains available to
 re-enable if a future change lets enrichment metadata actually feed retrieval or scoring (option (a) in
 `EVALUATION_FINDINGS.md`, not pursued here).
+
+## 5. Generalization check: an 11th filing outside the supplied 10 (tasks.md T047, SC-006)
+
+A real, publicly filed 10-K not among the 10 supplied filings — **First Keystone Corporation**'s
+FY2024 Form 10-K (CIK 0000737875, filed with the SEC 2025-03-26; `artifacts/raw_pdfs/
+First_Keystone_Corporation_Annual_Report.pdf`, 130 pages, sourced from AnnualReports.com, a public
+repository of company annual reports) — was run through the unmodified pipeline (`folio ingest`, no
+code change) specifically to test SC-006, which the spec deliberately writes to accept either
+outcome: *"either correctly classified and processed, or routed to review with a clear, specific
+reason."*
+
+**Result**: `needs_review — No document class's signals matched this filing's content.` This is the
+second SC-006 branch, and it is explainable, not mysterious — tracing it down:
+
+- `us_sec_10k_filing`'s only content signal is the literal phrase
+  `"united states\nsecurities and exchange commission"` (`config/class_signals.json`) — it requires a
+  line break between "united states" and "securities and exchange commission".
+- First Keystone's cover page genuinely contains this SEC-boilerplate phrase — but `pdfplumber`
+  extracts it as `"UNITED STATES SECURITIES AND EXCHANGE COMMISSION"` on a single line (a space, not
+  a newline), because of how this particular filing's PDF was laid out/converted. The signal's
+  newline requirement doesn't match a semantically identical phrase that happens to wrap differently.
+
+**This is a real, newly-discovered brittleness in the signal set, not a pipeline bug** — the
+classifier didn't crash, didn't hang, and didn't force a wrong match; it correctly declined to guess
+and routed to `needs_review` with the exact reason, exactly as designed (Report 1 §1). The brittleness
+is that a single-line-vs-wrapped difference in otherwise-identical boilerplate, driven by the source
+PDF's own layout rather than by anything about the filing's *actual class*, can flip the outcome. None
+of the original 10 filings' cover pages happened to extract with this exact line break, so this gap
+was invisible until a genuinely new filing was tried — which is the entire point of T047/SC-006.
+
+**Deliberately not fixed here.** T047 specifies "no code change required," and this project's spec-
+first governance (see `README.md`'s "Working on this project") requires a spec/plan update and
+explicit approval before changing classification logic, even for a one-line signal tweak. Recorded as
+a known, named limitation for a future `class_signals.json` revision — e.g., matching on
+whitespace-normalized text, or an regex allowing any whitespace run between the two phrase halves —
+rather than quietly patched to make this specific test pass.

@@ -15,7 +15,6 @@ import pytest
 
 from folio.classify import classify_document
 
-RAW_PDFS = sorted(glob.glob("artifacts/raw_pdfs/*.pdf"))
 CLASS_SIGNALS = json.loads(Path("config/class_signals.json").read_text())
 
 EXPECTED_CLASS = {
@@ -31,6 +30,13 @@ EXPECTED_CLASS = {
     "Weis_Markets_Financial_Research_Extract_source_pages_13-43.pdf": "mdna_extract",
 }
 
+# Only the 10 originally-supplied filings — not a blind glob of artifacts/raw_pdfs/, which also
+# holds the T047/SC-006 validation filing (First_Keystone_Corporation_Annual_Report.pdf, added
+# later, genuinely expected to *not* classify — see test_eleventh_filing_... below).
+RAW_PDFS = sorted(
+    p for p in glob.glob("artifacts/raw_pdfs/*.pdf") if Path(p).name in EXPECTED_CLASS
+)
+
 
 @pytest.mark.skipif(not RAW_PDFS, reason="artifacts/raw_pdfs/ not present (git-ignored source filings)")
 @pytest.mark.parametrize("pdf_path", RAW_PDFS, ids=lambda p: Path(p).name)
@@ -45,6 +51,28 @@ def test_each_supplied_filing_classifies_correctly_and_unambiguously(pdf_path):
         f"{name} did not classify unambiguously: {result.reason}"
     )
     assert result.document_class == EXPECTED_CLASS[name]
+
+
+@pytest.mark.skipif(
+    not Path("artifacts/raw_pdfs/First_Keystone_Corporation_Annual_Report.pdf").exists(),
+    reason="artifacts/raw_pdfs/ not present (git-ignored source filings)",
+)
+def test_eleventh_filing_outside_the_original_10_routes_to_needs_review():
+    """Locks in the real T047/SC-006 finding (reports/1_classification_and_configuration.md §5):
+    a real, public 11th filing (First Keystone Corporation's FY2024 10-K) correctly routes to
+    needs_review rather than being force-matched, because this specific PDF extracts its SEC
+    boilerplate cover-page phrase on one line instead of across the newline
+    `us_sec_10k_filing`'s signal requires. This is SC-006's accepted second branch (a clear,
+    specific reason), not a crash or a silent wrong match.
+    """
+    path = "artifacts/raw_pdfs/First_Keystone_Corporation_Annual_Report.pdf"
+    with pdfplumber.open(path) as pdf:
+        page1_text = pdf.pages[0].extract_text() or ""
+
+    result = classify_document(page1_text, CLASS_SIGNALS)
+
+    assert result.status == "needs_review"
+    assert "no document class" in result.reason.lower()
 
 
 def test_weis_markets_mdna_cross_reference_does_not_trigger_the_10k_class():
