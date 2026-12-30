@@ -8,6 +8,7 @@ import csv
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
 from .score import EvaluationSummary, GoldenQuestion, SearchResult, score_question, summarize
 from .store import PineconeStore
@@ -54,6 +55,7 @@ def run_experiment(
     document_class_filter: set[str] | None = None,
     top_k: int = 3,
     accepted_pages: dict[str, list[int]] | None = None,
+    retrieval_mode: Literal["fixed", "narrative_boosted"] = "fixed",
 ) -> EvaluationSummary:
     """Search every golden-dataset question (optionally restricted to the filings of one document
     class, since an experiment's namespace only holds that class's records) against `namespace`,
@@ -71,7 +73,9 @@ def run_experiment(
     scores = []
     for golden in scope:
         vectors, _truncated = store.embed([golden.question], input_type="query")
-        raw_results = store.search(vectors[0], namespace=namespace, top_k=top_k)
+        raw_results = store.search(
+            vectors[0], namespace=namespace, top_k=top_k, mode=retrieval_mode
+        )
         results = [
             SearchResult(
                 filename=r["metadata"].get("filename", ""),

@@ -37,12 +37,14 @@ class FakeStore:
         self.deleted: list[str] = []
         self.namespace_used: str | None = None
         self._fail_readback_for = fail_readback_for or set()
+        self.embedded_texts: list[str] = []
 
     @property
     def upserted(self) -> list:
         return list(self._by_id.values())
 
     def embed(self, texts, *, input_type="passage"):
+        self.embedded_texts = list(texts)
         return [[0.1] * 1024 for _ in texts], []
 
     def upsert(self, records, *, namespace):
@@ -108,6 +110,38 @@ def test_enrichment_disabled_leaves_chunks_without_enrichment_metadata(tmp_path)
     enrichment_keys = {"company", "period", "unit", "currency", "columns", "table_title"}
     for vector_record in store.upserted:
         assert not enrichment_keys & vector_record.metadata.keys()
+
+
+def test_chunk_type_metadata_is_present_regardless_of_enrichment_enabled(tmp_path):
+    """002-metadata-based-retrieval T004/FR-001/FR-002: chunk_type must exist whether or not full
+    enrichment is on, and adding it must not change what text gets embedded."""
+    enriched_store = FakeStore()
+    unenriched_store = FakeStore()
+
+    enriched_result = ingest_document(
+        FIXTURE,
+        manifest=_manifest(tmp_path, enrichment_enabled=True, path_name="enriched.json"),
+        store=enriched_store,
+        history=RunHistory(tmp_path / "enriched.db"),
+        class_signals=_SIGNALS,
+    )
+    unenriched_result = ingest_document(
+        FIXTURE,
+        manifest=_manifest(tmp_path, enrichment_enabled=False, path_name="unenriched.json"),
+        store=unenriched_store,
+        history=RunHistory(tmp_path / "unenriched.db"),
+        class_signals=_SIGNALS,
+    )
+
+    assert enriched_result.outcome == unenriched_result.outcome == "completed"
+    for vector_record in enriched_store.upserted:
+        assert vector_record.metadata["chunk_type"] in ("table", "narrative")
+    for vector_record in unenriched_store.upserted:
+        assert vector_record.metadata["chunk_type"] in ("table", "narrative")
+    # FR-002: chunk_type must not alter what text is embedded -- same fixture, same chunking
+    # strategy/max_tokens on both sides (only enrichment_enabled differs), so the embedded text
+    # passed to store.embed() must be identical between the two runs.
+    assert enriched_store.embedded_texts == unenriched_store.embedded_texts
 
 
 def test_successful_ingest_marks_completed_and_writes_records(tmp_path):

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass
+from typing import Literal
 
 from pinecone import Pinecone, ServerlessSpec
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
@@ -23,6 +24,15 @@ EMBEDDING_TOKEN_LIMIT = 2048  # llama-text-embed-v2's documented per-input limit
 MAX_UPSERT_BATCH = 1000  # Pinecone's documented per-request record limit
 MAX_EMBED_BATCH = 96  # Pinecone-hosted embedding's documented per-request input limit
 MAX_FETCH_BATCH = 100  # index.fetch() puts ids in the URL; keeps requests well under a 414 limit
+
+# 002-metadata-based-retrieval (research.md Unknowns 1-2): a narrative candidate is promoted above
+# a competing table candidate only when within this additive score margin of it -- misses cluster
+# in the 0.48-0.63 range while hits cluster near 0.9+ (EVALUATION_FINDINGS.md), so a margin targets
+# "two close, plausible candidates" without touching a table match that clearly wins outright.
+BOOST_MARGIN = 0.05
+# How much wider a candidate pool "narrative_boosted" mode fetches before re-ranking down to top_k,
+# since the boost can only promote a candidate that was actually retrieved in the first place.
+CANDIDATE_MULTIPLIER = 4
 
 
 @dataclass
@@ -164,16 +174,43 @@ class PineconeStore:
             index.delete(ids=ids[i : i + MAX_FETCH_BATCH], namespace=namespace)
 
     def search(
-        self, query_vector: list[float], *, namespace: str, top_k: int = 3
+        self,
+        query_vector: list[float],
+        *,
+        namespace: str,
+        top_k: int = 3,
+        mode: Literal["fixed", "narrative_boosted"] = "fixed",
     ) -> list[dict]:
-        """FR-017: fixed similarity search — no filters, no reranking."""
+        """FR-017: fixed similarity search is the default and, with `mode="fixed"` (or omitted),
+        is unchanged — no filters, no reranking. `mode="narrative_boosted"`
+        (002-metadata-based-retrieval FR-003/FR-004) is a new, explicitly-opted-into mode: it does
+        not alter the "fixed" path at all, it is an additional behavior a caller must ask for.
+        """
         index = self._get_index()
+        if mode == "fixed":
+            result = index.query(
+                vector=query_vector, top_k=top_k, namespace=namespace, include_metadata=True
+            )
+            return [{"id": m.id, "score": m.score, "metadata": m.metadata} for m in result.matches]
+
         result = index.query(
-            vector=query_vector, top_k=top_k, namespace=namespace, include_metadata=True
+            vector=query_vector,
+            top_k=top_k * CANDIDATE_MULTIPLIER,
+            namespace=namespace,
+            include_metadata=True,
         )
-        return [
-            {"id": m.id, "score": m.score, "metadata": m.metadata} for m in result.matches
-        ]
+        candidates = [{"id": m.id, "score": m.score, "metadata": m.metadata} for m in result.matches]
+        # Narrative chunks get a virtual +BOOST_MARGIN before re-sorting -- promotes a narrative
+        # candidate only over a table candidate it is already within BOOST_MARGIN of; a table
+        # candidate that beats every narrative candidate by more than the margin is unaffected.
+        # Each returned result keeps its real, un-adjusted score -- the adjustment is a ranking
+        # device, never presented as if it were a similarity score.
+        def _rank_key(c: dict) -> float:
+            boost = BOOST_MARGIN if c["metadata"].get("chunk_type") == "narrative" else 0.0
+            return c["score"] + boost
+
+        candidates.sort(key=_rank_key, reverse=True)
+        return candidates[:top_k]
 
     @retry(
         reraise=True,

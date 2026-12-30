@@ -261,12 +261,23 @@ def evaluate(
     document_class: str = typer.Option(
         None, "--class", help="Only this class, instead of every approved class in the manifest."
     ),
+    retrieval_mode: str = typer.Option(
+        "fixed",
+        "--retrieval-mode",
+        help=(
+            "'fixed' (default, unchanged FR-017 behavior) or 'narrative_boosted' "
+            "(002-metadata-based-retrieval's experimental narrative-vs-table fix)."
+        ),
+    ),
     manifest_path: str = typer.Option(DEFAULT_MANIFEST_PATH, "--manifest"),
     history_path: str = typer.Option("artifacts/run_history.db", "--history"),
 ) -> None:
     """Score each approved class's own completed filings against the golden (or held-out) question
     set (T049, FR-017-FR-022), reporting per-miss root cause (SC-007).
     """
+    if retrieval_mode not in ("fixed", "narrative_boosted"):
+        typer.echo(f"--retrieval-mode must be 'fixed' or 'narrative_boosted', got {retrieval_mode!r}.")
+        raise typer.Exit(code=1)
     dataset_path = DEFAULT_HELD_OUT_PATH if held_out else GOLDEN_DATASET_PATH
     if not Path(dataset_path).exists():
         typer.echo(f"No dataset at {dataset_path!r} — nothing to score.")
@@ -287,9 +298,13 @@ def evaluate(
             if document_class:
                 typer.echo(f"{name}: not approved — skipping.")
             continue
+        # A "skipped" outcome means the file is already indexed under the current manifest
+        # version (pipeline.py's idempotency check), not that it's missing from the store -- same
+        # widening already applied there (see README's 2026-12-30 idempotency fix note). Excluding
+        # it here would silently drop a fully-indexed filing's questions from evaluation.
         class_filenames = {
             o["filename"] for o in outcomes
-            if o["outcome"] == "completed" and o["document_class"] == name
+            if o["outcome"] in ("completed", "skipped") and o["document_class"] == name
         }
         if not class_filenames:
             typer.echo(f"{name}: approved, but no completed filings in {history_path!r} — skipping.")
@@ -298,7 +313,11 @@ def evaluate(
         store = _build_store()
         namespace = entry.namespace or name
         summary = run_experiment(
-            questions, store=store, namespace=namespace, document_class_filter=class_filenames
+            questions,
+            store=store,
+            namespace=namespace,
+            document_class_filter=class_filenames,
+            retrieval_mode=retrieval_mode,
         )
         ran_any = True
         typer.echo(f"\n{name} ({namespace}), {summary.total_answerable} answerable question(s):")

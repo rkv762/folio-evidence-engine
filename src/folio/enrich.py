@@ -14,6 +14,7 @@ column is which year), so silence here is treated as a reviewable gap, not a non
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from .document import Chunk, ParsedBlock
 
@@ -61,6 +62,18 @@ def _table_columns(block: ParsedBlock) -> list[str] | None:
     if not looks_like_header:
         return None
     return [cell for cell in header_row if cell]
+
+
+def chunk_type(chunk: Chunk, blocks_by_id: dict[str, ParsedBlock]) -> Literal["table", "narrative"]:
+    """002-metadata-based-retrieval T001: a standalone structural label, independent of
+    `enrichment_enabled` (unlike `enrich_chunk` below, which is skipped entirely when a class has
+    enrichment disabled) -- so `pipeline.py` can call this unconditionally. A tie (a chunk whose
+    source blocks include both a table and non-table block) resolves to "table", matching the same
+    `has_table` logic `enrich_chunk` already uses. Never reads or touches `chunk.original_text`.
+    """
+    source_blocks = [blocks_by_id[bid] for bid in chunk.source_block_ids if bid in blocks_by_id]
+    has_table = any(b.block_type == "table" for b in source_blocks)
+    return "table" if has_table else "narrative"
 
 
 def enrich_chunk(

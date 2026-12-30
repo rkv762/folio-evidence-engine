@@ -14,6 +14,7 @@ import pytest
 
 from folio.document import Record
 from folio.store import (
+    BOOST_MARGIN,
     MAX_FETCH_BATCH,
     MAX_UPSERT_BATCH,
     IncompleteRecordError,
@@ -109,6 +110,78 @@ def test_search_passes_through_no_filters_top_k(monkeypatch):
         vector=[0.1, 0.2], top_k=3, namespace="ns", include_metadata=True
     )
     assert results == [{"id": "x", "score": 0.9, "metadata": {"page": 1}}]
+
+
+def test_search_mode_fixed_is_identical_to_the_default_and_to_today(monkeypatch):
+    """002-metadata-based-retrieval FR-004: mode="fixed" (and the default, mode omitted) must
+    produce the exact same call and the exact same result."""
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[SimpleNamespace(id="x", score=0.9, metadata={"page": 1})]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    default_results = store.search([0.1, 0.2], namespace="ns", top_k=3)
+    explicit_results = store.search([0.1, 0.2], namespace="ns", top_k=3, mode="fixed")
+
+    assert fake_index.query.call_count == 2
+    assert fake_index.query.call_args_list[0].kwargs == {
+        "vector": [0.1, 0.2], "top_k": 3, "namespace": "ns", "include_metadata": True
+    }
+    assert fake_index.query.call_args_list[1].kwargs == fake_index.query.call_args_list[0].kwargs
+    assert default_results == explicit_results == [{"id": "x", "score": 0.9, "metadata": {"page": 1}}]
+
+
+def _match(id_, score, chunk_type):
+    return SimpleNamespace(id=id_, score=score, metadata={"chunk_type": chunk_type})
+
+
+def test_narrative_boosted_promotes_a_close_scoring_narrative_candidate():
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[
+            _match("table-a", 0.60, "table"),
+            _match("narrative-b", 0.60 - BOOST_MARGIN + 0.01, "narrative"),  # well within the margin
+            _match("table-c", 0.40, "table"),
+        ]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=2, mode="narrative_boosted")
+
+    assert [r["id"] for r in results] == ["narrative-b", "table-a"]
+    # the real, un-adjusted score is still what's returned -- never the boosted ranking value
+    assert results[0]["score"] == 0.60 - BOOST_MARGIN + 0.01
+
+
+def test_narrative_boosted_does_not_displace_a_clearly_winning_table_candidate():
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[
+            _match("table-a", 0.60, "table"),
+            _match("narrative-b", 0.60 - BOOST_MARGIN - 0.01, "narrative"),  # just past the margin
+        ]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=2, mode="narrative_boosted")
+
+    assert [r["id"] for r in results] == ["table-a", "narrative-b"]
+
+
+def test_narrative_boosted_fetches_a_wider_pool_and_returns_exactly_top_k():
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[_match(f"m{i}", 1.0 - i * 0.01, "narrative") for i in range(12)]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=3, mode="narrative_boosted")
+
+    fake_index.query.assert_called_once_with(
+        vector=[0.1], top_k=12, namespace="ns", include_metadata=True
+    )
+    assert len(results) == 3
 
 
 def _complete_record(**overrides) -> Record:
