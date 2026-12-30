@@ -255,42 +255,45 @@ def chunk_parent_child(
     parent_position = 0
     for key in bucket_order:
         bucket_units = buckets[key]
+        # A parent section may itself need multiple parent chunks if it's larger than
+        # parent_max_tokens — each gets its own children packed from its own units only, so a
+        # parent chunk's size is always bounded by parent_max_tokens, never by the whole section.
         parent_groups = _pack(
             bucket_units, max_tokens=parent_max_tokens, close_on_heading_path_change=False
         )
-        # A parent section may itself need multiple parent chunks if it's larger than
-        # parent_max_tokens — each still gets its own children packed from its own units only.
-        flat_parent_units: list[_Unit] = [u for group in parent_groups for u in group]
-        parent_chunks = _units_to_chunks(
-            [flat_parent_units] if flat_parent_units else [],
-            document_id=document_id,
-            manifest_version=f"{manifest_version}:parent",
-            strategy="parent_child",
-        )
-        if not parent_chunks:
-            continue
-        parent_chunk = parent_chunks[0]
-        # Re-derive a stable id scoped to this section's position among parents, not the shared
-        # placeholder above (avoids collisions when several sections exist).
-        parent_chunk = parent_chunk.model_copy(
-            update={
-                "chunk_id": chunk_id_for(
-                    document_id, manifest_version, "parent_child:parent", parent_position
-                )
-            }
-        )
-        all_chunks.append(parent_chunk)
+        for parent_units in parent_groups:
+            parent_chunks = _units_to_chunks(
+                [parent_units],
+                document_id=document_id,
+                manifest_version=f"{manifest_version}:parent",
+                strategy="parent_child",
+            )
+            if not parent_chunks:
+                continue
+            parent_chunk = parent_chunks[0]
+            # Re-derive a stable id scoped to this group's position among parents, not the shared
+            # placeholder above (avoids collisions when several parent groups exist).
+            parent_chunk = parent_chunk.model_copy(
+                update={
+                    "chunk_id": chunk_id_for(
+                        document_id, manifest_version, "parent_child:parent", parent_position
+                    )
+                }
+            )
+            all_chunks.append(parent_chunk)
 
-        child_groups = _pack(bucket_units, max_tokens=max_tokens, close_on_heading_path_change=True)
-        child_chunks = _units_to_chunks(
-            child_groups,
-            document_id=document_id,
-            manifest_version=f"{manifest_version}:child:{parent_position}",
-            strategy="parent_child",
-            parent_chunk_id=parent_chunk.chunk_id,
-        )
-        all_chunks.extend(child_chunks)
-        parent_position += 1
+            child_groups = _pack(
+                parent_units, max_tokens=max_tokens, close_on_heading_path_change=True
+            )
+            child_chunks = _units_to_chunks(
+                child_groups,
+                document_id=document_id,
+                manifest_version=f"{manifest_version}:child:{parent_position}",
+                strategy="parent_child",
+                parent_chunk_id=parent_chunk.chunk_id,
+            )
+            all_chunks.extend(child_chunks)
+            parent_position += 1
 
     return all_chunks
 

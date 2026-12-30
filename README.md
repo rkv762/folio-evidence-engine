@@ -14,8 +14,10 @@ equity-research PDFs into searchable, source-traceable records in Pinecone, so a
 question, read a few passages in context, and open the exact source page to verify a claim before it goes
 into an investment note.
 
-> **Honest status, up front.** The pipeline is implemented and tested (148 tests), with one document
-> class (`mdna_extract`) approved for production, backed by two real evaluation rounds. The hosted
+> **Honest status, up front.** The pipeline is implemented and tested (150 tests), with two document
+> classes (`mdna_extract`, `us_sec_10k_filing`) approved for production, each backed by real evaluation
+> rounds — `mdna_extract` by two, `us_sec_10k_filing` by one so far (no held-out check yet, see
+> [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md)). The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
 > the seeded evaluator login. Operations and Engineering read a Postgres mirror of run history, kept
 > current by a small sync job (`folio sync`, T051) — run it after an `ingest`/`retry` and those two
@@ -75,7 +77,7 @@ pointing back to it (`experiments/`) — this is enforced by the loader itself
 | Document class | Parser | Chunking strategy | Why (real comparison, not a default) |
 |---|---|---|---|
 | `mdna_extract` | pdfplumber | structure-aware, 400 tokens, enrichment off | 8 real experiments compared parser × strategy × token-size × enrichment combinations; this configuration cleared both revised SC-002 targets ([Report 2](reports/2_parsing_and_chunking_report.md)) |
-| `us_sec_10k_filing` | — | — | Not yet evaluated — stays `draft`, refused in production |
+| `us_sec_10k_filing` | Docling | parent-child, 400 tokens, enrichment off | Docling vs. pdfplumber on 7 representative pages (pdfplumber detected zero tables on 3 of 4 filings); 3 chunking strategies compared for real — `parent_child` won on both Hit Rate@3 (63.6%) and evidence completeness (71.4%); enrichment measured no effect ([`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#us_sec_10k_filing-first-evaluation-cycle-2026-12-30--approved)) |
 | `uk_annual_report_accounts` | — | — | Only one supplied filing in this class — too thin to evaluate meaningfully yet |
 
 Docling and pdfplumber are genuinely compared, not one declared a universal winner: on the same BCB
@@ -153,7 +155,7 @@ a figure loses retrieval to a financial-statement table from the same filing tha
 the question. This is named as an open problem, not smoothed over —
 [Report 5](reports/5_decision_memo.md) treats ~55%, not 66.7%, as the honest current estimate.
 
-148 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
+150 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
 duplicate or orphaned records, one that proves re-ingesting an unchanged filing keeps skipping no
 matter how many times in a row it's repeated (see the idempotency fix note below), and a
 context-preservation suite that runs all six FR-015a scenarios against all four chunking strategies
@@ -212,17 +214,19 @@ every one that initially looked blocked on external accounts, files or a human:
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
 | Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — **76 of 76 complete** |
-| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`/`sync`). 148 tests passing |
-| Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
+| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`/`sync`). 150 tests passing |
+| Manifest (`config/manifest.json`) | 2 of 3 document classes **approved** for production (`mdna_extract`, `us_sec_10k_filing`); `uk_annual_report_accounts` remains `draft` — see Report 1 and [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md) |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
 | Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering show real run history, kept current by `folio sync` (T051) |
 | Demo video | **Recorded** — real CLI output + real screenshots of the live hosted UI, assembled into an MP4; see [Report 6](reports/6_demo_script.md) for exactly what it shows. Stored outside the repo (`demo/`, git-ignored) per tasks.md T069 |
 
-**What "1 of 3 classes approved" means in practice**: the pipeline will correctly *refuse* to ingest
-a filing under `us_sec_10k_filing` or `uk_annual_report_accounts` today
-(`ManifestNotApprovedError`) — this is by design, not a bug, until each has its own real evaluation
-cycle. See [`reports/5_decision_memo.md`](reports/5_decision_memo.md) for the full recommendation on
-what's safe to onboard now versus what needs more work first.
+**What "2 of 3 classes approved" means in practice**: the pipeline will correctly *refuse* to ingest
+a filing under `uk_annual_report_accounts` today (`ManifestNotApprovedError`) — this is by design, not
+a bug, until it has its own real evaluation cycle (currently only one supplied filing, too thin to
+compare parsers/chunking strategies fairly). `us_sec_10k_filing` was approved 2026-12-30 after its own
+real evaluation cycle — see [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md).
+See [`reports/5_decision_memo.md`](reports/5_decision_memo.md) for the original recommendation on what
+was safe to onboard first versus what needed more work (written before this class's evaluation ran).
 
 ## What's here
 
@@ -233,7 +237,7 @@ what's safe to onboard now versus what needs more work first.
 - `data/Folio_Equity_Research_10_PDFs.zip` — the 10 supplied filings for Phase 1 (text + tables, no
   images yet).
 - `src/folio/` — the pipeline itself: classification, parsing, chunking, enrichment, the Pinecone store
-  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 148-test suite.
+  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 150-test suite.
 - `config/manifest.json`, `config/class_signals.json` — the versioned registry of which document
   classes are approved for production, with which parser/chunking configuration, and the content
   signals used to recognize each class.

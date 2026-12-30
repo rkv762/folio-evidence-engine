@@ -505,3 +505,96 @@ attempt that adds a same-document (or same-entity) constraint to the boost — r
 narrative candidate to come from the same filing as the table candidate it would displace is the
 most direct fix for the exact failure mode HELDOUT-009 demonstrates, and is a natural next experiment,
 not implemented here (out of this spec's scope — see `specs/002-metadata-based-retrieval/spec.md`).
+
+## `us_sec_10k_filing`: first evaluation cycle (2026-12-30) — approved
+
+Until now this class had no evaluation at all — no parser comparison, no chunking comparison, no
+manifest approval (Report 1/5 both flagged it as "not safe to onboard yet"). This run gives it one,
+following the same methodology as `mdna_extract`'s original Phase 1–4 work, for the 4 filings in this
+class: ARCA Biopharma, Atreca, Trinity Place Holdings, and Wheeler REIT (full US SEC Form 10-Ks, 91–198
+pages each — much longer than `mdna_extract`'s pre-extracted MD&A page ranges).
+
+### Parser comparison
+
+Docling and pdfplumber were run on 7 representative pages across all 4 filings — the exact pages the
+golden dataset's 11 answerable questions for this class cite (ARCA p.52/53, Atreca p.83/86, Trinity
+p.49/50, Wheeler p.29; Wheeler's own p.25–26 pair was already covered in the original Phase 1
+exploration, `PARSER_FINDINGS.md`).
+
+**Result: decisive, in the opposite direction from `mdna_extract`.** pdfplumber's `extract_tables()`
+returned **zero detected tables** on 3 of the 4 filings' representative pages (ARCA, Atreca, Trinity) —
+every page collapsed into a single undifferentiated paragraph block, headers and figures run together
+with no column structure at all. Docling cleanly separated heading / table (with real cell structure) /
+trailing-note blocks on every page tested. Only on Wheeler did pdfplumber extract any table structure,
+and even there it merged two distinct tables' columns in a way Docling did not. **Docling is the parser
+for this class** — unlike `mdna_extract`, where `pdfplumber`'s coarser extraction measurably won on
+retrieval despite Docling's better table fidelity (Report 2). This filing shape evidently doesn't
+trigger whatever document/encoding quirk made pdfplumber competitive for `mdna_extract`.
+
+### Chunking-strategy comparison
+
+All 4 filings were parsed once with Docling, then chunked 3 ways (`structure_aware`, `recursive`,
+`parent_child`, all at 400 tokens, enrichment disabled) into 3 isolated experimental namespaces
+(`exp_us_sec_docling_<strategy>`, deleted after scoring), each scored against the golden dataset's 11
+answerable questions for this class (document_class_filter restricted to these 4 filenames; FOLIO-025's
+second citation, to Armadale Capital — a different, unapproved class — isn't in any of these
+namespaces, so that comparison half can't be scored here; it shows as a miss in every run for that
+reason, not because of this class's own chunking).
+
+| Chunking strategy | Hit Rate@3 (strict) | Evidence completeness (strict) |
+|---|---|---|
+| `structure_aware`, 400 tok | 54.5% | 50.0% |
+| `recursive`, 400 tok | 63.6% | 42.9% |
+| `parent_child`, 400 tok | **63.6%** | **71.4%** |
+
+`parent_child` ties `recursive` on Hit Rate@3 but with meaningfully better evidence completeness — the
+coarser parent-level retrieval unit suits a full 10-K's longer, more deeply nested sections (a parent
+section containing several related tables/paragraphs) better than a single flat chunk size does. This
+mirrors why `parent_child` was tried for `mdna_extract` at all (Report 2), just with the opposite
+outcome: there it broke structural coherence (run #5); here, with a longer, more hierarchically
+structured document, it's the best of the three.
+
+### Enrichment check
+
+One more variable, holding `parent_child`/Docling/400 tokens fixed: does `enrichment_enabled=True`
+help? (Metadata-only — `enrich_chunks()` adds company/section/table-title fields to each record's
+metadata; it never touches `original_text` or the embedded text, per `contextualize_for_embedding`'s
+own docstring and `mdna_extract`'s FR-002 precedent.)
+
+**Result: no difference at all** — identical 63.6% Hit Rate@3, identical 71.4% evidence completeness,
+identical per-question hit/miss pattern to the unenriched run. Expected: `mode="fixed"` search never
+reads the enrichment metadata fields, so turning them on can't change which records rank in the top-3.
+**Enrichment is left disabled** — same as `mdna_extract`, and with zero measured benefit here there's no
+reason to carry the extra metadata.
+
+### A real bug found along the way: `chunk_parent_child()` never actually bounded parent chunks
+
+Moving this comparison's winning config (`parent_child`) into production surfaced a pre-existing bug:
+`chunk_parent_child()` correctly packed each section's units into `parent_max_tokens`-sized groups, then
+immediately flattened all those groups back into *one* before building the parent chunk — silently
+undoing the split regardless of `parent_max_tokens`, so every top-level section became exactly one
+unbounded parent chunk. This never surfaced for `mdna_extract` (small, pre-extracted sections never grew
+large enough to matter) but a full 10-K's longest section did: Atreca's production ingest failed with
+`Metadata size is 43079 bytes, which exceeds the limit of 40960 bytes per vector` — a single oversized
+parent chunk. Fixed in `src/folio/chunk.py` to build one parent chunk per `_pack()` group instead of
+flattening them, with a regression test (`tests/test_chunks.py`) asserting a section larger than
+`parent_max_tokens` splits into several bounded parents. **Re-ran this section's whole comparison with
+the fix** before trusting it: the numbers below are unchanged byte-for-byte (63.6% / 71.4%, identical
+per-question hit/miss pattern, for both the unenriched and enriched `parent_child` runs) — the bug
+changed chunk boundaries but none of the 11 questions' actual top-3 results, so the comparison's verdict
+stands. Production was ingested with the fixed code (`folio ingest`, after clearing the stale
+buggy-chunked records from both Pinecone and the real run history).
+
+### Decision: approved
+
+`config/manifest.json`'s `us_sec_10k_filing` entry: `parser: docling`, `chunking_strategy: parent_child`,
+`max_tokens: 400`, `enrichment_enabled: false`, pointing to this section. 63.6% Hit Rate@3 / 71.4%
+evidence completeness is comparable to — and on evidence completeness, better than —
+`mdna_extract`'s own golden-set numbers (66.7% / 50.0%) that justified its approval.
+
+**Honest gaps, not hidden**: this rests on 11 golden-dataset questions only — no held-out check exists
+for this class yet (the 20-question held-out set was built specifically for `mdna_extract`, T033/FR-022,
+after its own golden-set approval). The same pattern should be followed here before this class is
+trusted as deeply as `mdna_extract` is. FOLIO-025 (the ARCA/Armadale comparison question) can't be
+scored meaningfully until `uk_annual_report_accounts` also has an approved config — it's a real miss in
+every run above for that reason alone, not a chunking failure.

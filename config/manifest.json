@@ -3,10 +3,12 @@
   "classes": {
     "us_sec_10k_filing": {
       "document_class": "us_sec_10k_filing",
-      "status": "draft",
+      "status": "approved",
       "parser": "docling",
-      "chunking_strategy": "structure_aware",
-      "justifying_experiment": null,
+      "chunking_strategy": "parent_child",
+      "max_tokens": 400,
+      "enrichment_enabled": false,
+      "justifying_experiment": "experiments/04_evaluate/EVALUATION_FINDINGS.md",
       "namespace": "us_sec_10k_filing_v1"
     },
     "uk_annual_report_accounts": {

@@ -8,6 +8,7 @@ consistent.
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from dataclasses import dataclass
@@ -22,6 +23,10 @@ EMBEDDING_MODEL = "llama-text-embed-v2"  # FR-017 — fixed across all experimen
 EMBEDDING_DIMENSION = 1024
 EMBEDDING_TOKEN_LIMIT = 2048  # llama-text-embed-v2's documented per-input limit
 MAX_UPSERT_BATCH = 1000  # Pinecone's documented per-request record limit
+MAX_UPSERT_BYTES = 1_800_000  # stay under Pinecone's hard 2MB/request limit, bytes not records --
+# a record's own encoded size varies a lot with its metadata (a full-10-K table chunk's
+# original_text can be far larger than a pre-extracted filing's), so the count-based limit above
+# alone doesn't protect every document class, only the ones whose chunks happen to stay small.
 MAX_EMBED_BATCH = 96  # Pinecone-hosted embedding's documented per-request input limit
 MAX_FETCH_BATCH = 100  # index.fetch() puts ids in the URL; keeps requests well under a 414 limit
 
@@ -66,6 +71,31 @@ def validate_records_complete(records: list[Record]) -> None:
             raise IncompleteRecordError(f"record {r.record_id}: missing section")
         if r.position < 0:
             raise IncompleteRecordError(f"record {r.record_id}: invalid position {r.position}")
+
+
+def _record_size(r: VectorRecord) -> int:
+    """Estimated encoded size of one record's upsert payload, in bytes."""
+    return len(json.dumps({"id": r.id, "values": r.values, "metadata": r.metadata}))
+
+
+def _split_by_size(records: list[VectorRecord]) -> list[list[VectorRecord]]:
+    """Split `records` into sub-batches each under `MAX_UPSERT_BYTES`. A single record over the
+    limit on its own still gets its own one-record batch -- Pinecone will reject it, but splitting
+    further wouldn't help, and failing loudly on that one record beats silently dropping it.
+    """
+    batches: list[list[VectorRecord]] = []
+    current: list[VectorRecord] = []
+    current_size = 0
+    for r in records:
+        size = _record_size(r)
+        if current and current_size + size > MAX_UPSERT_BYTES:
+            batches.append(current)
+            current, current_size = [], 0
+        current.append(r)
+        current_size += size
+    if current:
+        batches.append(current)
+    return batches
 
 
 class PineconeStore:
@@ -113,16 +143,20 @@ class PineconeStore:
         retry=retry_if_exception_type(Exception),
     )
     def upsert(self, records: list[VectorRecord], *, namespace: str) -> None:
-        """Batched upsert respecting Pinecone's per-request record limit (FR-028 generalization)."""
+        """Batched upsert respecting both Pinecone's per-request record limit and its per-request
+        byte limit (FR-028 generalization) -- a batch of `MAX_UPSERT_BATCH` records can still be
+        too many bytes when individual records are large, so each count-capped batch is further
+        split on estimated size before it's sent.
+        """
         index = self._get_index()
         for i in range(0, len(records), MAX_UPSERT_BATCH):
-            batch = records[i : i + MAX_UPSERT_BATCH]
-            index.upsert(
-                vectors=[
-                    {"id": r.id, "values": r.values, "metadata": r.metadata} for r in batch
-                ],
-                namespace=namespace,
-            )
+            for sub_batch in _split_by_size(records[i : i + MAX_UPSERT_BATCH]):
+                index.upsert(
+                    vectors=[
+                        {"id": r.id, "values": r.values, "metadata": r.metadata} for r in sub_batch
+                    ],
+                    namespace=namespace,
+                )
 
     def read_back(
         self, ids: list[str], *, namespace: str, max_wait_seconds: int = 30

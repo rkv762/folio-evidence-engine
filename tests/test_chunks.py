@@ -224,3 +224,39 @@ def test_structure_aware_context_with_zero_sentences_matches_plain_structure_awa
     )
 
     assert [c.original_text for c in plain] == [c.original_text for c in context_zero]
+
+
+def test_parent_child_splits_a_section_larger_than_parent_max_tokens_into_several_parents():
+    """Real-world regression: a us_sec_10k_filing filing's top-level section was large enough that
+    chunk_parent_child() produced exactly one giant, unbounded parent chunk per section regardless
+    of parent_max_tokens — its own docstring says a section larger than parent_max_tokens should
+    become *several* parent chunks, but the code flattened _pack()'s already-correctly-sized groups
+    back into one before building chunks, silently discarding the split. One such parent chunk's
+    metadata exceeded Pinecone's real per-vector size limit in production.
+    """
+    from folio.chunk import chunk_parent_child
+
+    # Each paragraph is ~250 tokens (1000 chars // 4); 10 of them under one heading is ~2500
+    # tokens, comfortably over a parent_max_tokens of 1000 -- forcing at least 2 parent chunks.
+    blocks = [
+        _block("paragraph", i, ("x" * 1000), heading_path=["Item 7"])
+        for i in range(10)
+    ]
+
+    chunks = chunk_parent_child(
+        blocks, document_id="doc1", manifest_version="test", max_tokens=400, parent_max_tokens=1000
+    )
+
+    parents = [c for c in chunks if c.parent_chunk_id is None]
+    children = [c for c in chunks if c.parent_chunk_id is not None]
+
+    assert len(parents) > 1, "a section far larger than parent_max_tokens must split into several parents"
+    for p in parents:
+        # A small tolerance over parent_max_tokens for join-separator overhead in the approximate
+        # (chars // 4) token count -- the regression this guards against is one unbounded parent
+        # spanning the *whole* section (~2500 tokens here), not a few tokens of rounding.
+        assert p.token_count <= 1000 + 10, f"parent chunk exceeds parent_max_tokens: {p.token_count}"
+    assert len(children) > 0
+    # Every child's parent_chunk_id must point at a parent chunk that actually exists.
+    parent_ids = {p.chunk_id for p in parents}
+    assert all(c.parent_chunk_id in parent_ids for c in children)

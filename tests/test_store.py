@@ -7,6 +7,7 @@ suite runs without credentials.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -17,6 +18,7 @@ from folio.store import (
     BOOST_MARGIN,
     MAX_FETCH_BATCH,
     MAX_UPSERT_BATCH,
+    MAX_UPSERT_BYTES,
     IncompleteRecordError,
     PineconeStore,
     VectorRecord,
@@ -44,6 +46,36 @@ def test_upsert_splits_into_batches_at_the_documented_limit():
     second_call_vectors = fake_index.upsert.call_args_list[1].kwargs["vectors"]
     assert len(first_call_vectors) == MAX_UPSERT_BATCH
     assert len(second_call_vectors) == 10
+
+
+def test_upsert_also_splits_a_count_sized_batch_that_is_too_many_bytes():
+    """Real-world regression: a us_sec_10k_filing filing's large table chunks made a single
+    well-under-MAX_UPSERT_BATCH batch exceed Pinecone's real 2MB/request limit — the count-based
+    split alone isn't enough when individual records are large.
+    """
+    fake_index = MagicMock()
+    store = _store_with_fake_index(fake_index)
+
+    # Each record's encoded size is comfortably over MAX_UPSERT_BYTES / 3, so 3 of them must split
+    # into at least 2 requests even though 3 is far under MAX_UPSERT_BATCH.
+    big_text = "x" * (MAX_UPSERT_BYTES // 2)
+    records = [
+        VectorRecord(id=f"r{i}", values=[0.0] * 1024, metadata={"original_text": big_text})
+        for i in range(3)
+    ]
+
+    store.upsert(records, namespace="ns")
+
+    assert fake_index.upsert.call_count > 1
+    seen_ids = {
+        v["id"] for call in fake_index.upsert.call_args_list for v in call.kwargs["vectors"]
+    }
+    assert seen_ids == {"r0", "r1", "r2"}
+    for call in fake_index.upsert.call_args_list:
+        encoded = sum(
+            len(json.dumps(v)) for v in call.kwargs["vectors"]
+        )
+        assert encoded <= MAX_UPSERT_BYTES
 
 
 def test_read_back_returns_only_what_fetch_actually_reports(monkeypatch):
