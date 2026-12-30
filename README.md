@@ -1,6 +1,7 @@
 # Folio Evidence Engine
 
 [![GitHub](https://img.shields.io/badge/GitHub-rkv762%2Ffolio--evidence--engine-181717?logo=github)](https://github.com/rkv762/folio-evidence-engine)
+[![CI](https://github.com/rkv762/folio-evidence-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/rkv762/folio-evidence-engine/actions/workflows/ci.yml)
 
 *(Project name for "Project Folio" — the client brief's internal codename — kept as the feature/branch name
 throughout the spec-driven docs below.)*

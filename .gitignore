@@ -23,22 +23,16 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+.pytest_cache/
 
 # Pipeline run artifacts (raw/parsed/chunks/logs) — generated, not source
 artifacts/
 *.sqlite
+*.sqlite3
 
 # User-supplied filings dropped in for `folio ingest` to discover — not source
 inbox/*.pdf
 !inbox/.gitkeep
-*.sqlite3
 
 # OS cruft
 .DS_Store
-
-# Python
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-*.egg-info/
