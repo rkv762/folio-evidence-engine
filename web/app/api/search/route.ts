@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { approvedClasses, approvedEntry } from "@/lib/manifest";
 import { EMBEDDING_MODEL, getPineconeClient } from "@/lib/pinecone";
+import { reformatDisplayText } from "@/lib/display-text";
 
 export interface SearchResult {
   score: number;
@@ -89,7 +90,7 @@ export async function POST(request: NextRequest) {
       pageStart: Number(meta.page_start ?? 0),
       pageEnd: Number(meta.page_end ?? 0),
       section: String(meta.section ?? ""),
-      originalText: String(meta.original_text ?? ""),
+      originalText: reformatDisplayText(String(meta.original_text ?? "")),
     };
   });
 

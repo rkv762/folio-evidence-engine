@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
+from folio.display_text import reformat_display_text
 from folio.evaluate import GOLDEN_DATASET_PATH, load_golden_dataset, run_experiment
 from folio.manifest import Manifest
 from folio.parse_pages import render_page_image
@@ -183,7 +184,7 @@ def search(
             f"[{r['score']:.3f}] {meta.get('filename')} p.{meta.get('page_start')}-{meta.get('page_end')}"
             f" ({meta.get('section', '')})"
         )
-        typer.echo(f"  {meta.get('original_text', '')[:200]}")
+        typer.echo(f"  {reformat_display_text(meta.get('original_text', ''))[:200]}")
 
 
 @app.command()
@@ -229,7 +230,7 @@ def trace(
         for k, v in enrichment_shown.items():
             typer.echo(f"  {k}: {v}")
     typer.echo("Chunk text:")
-    typer.echo(meta.get("original_text", ""))
+    typer.echo(reformat_display_text(meta.get("original_text", "")))
 
     if render_image:
         document_id = meta.get("document_id")

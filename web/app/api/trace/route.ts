@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { approvedEntry } from "@/lib/manifest";
 import { getPineconeClient } from "@/lib/pinecone";
+import { reformatDisplayText } from "@/lib/display-text";
 
 /**
  * T056: mirrors `folio trace <record-id>` (src/folio/cli.py). Page-image rendering (T048's
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
     section: meta.section ?? null,
     strategy: meta.strategy ?? null,
     sourceBlockIds: typeof meta.source_block_ids === "string" ? meta.source_block_ids.split(",") : [],
-    originalText: meta.original_text ?? "",
+    originalText: reformatDisplayText(String(meta.original_text ?? "")),
     enrichment: Object.fromEntries(
       Object.entries(meta).filter(
         ([k]) =>
