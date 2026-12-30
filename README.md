@@ -14,7 +14,7 @@ equity-research PDFs into searchable, source-traceable records in Pinecone, so a
 question, read a few passages in context, and open the exact source page to verify a claim before it goes
 into an investment note.
 
-> **Honest status, up front.** The pipeline is implemented and tested (116 tests), with one document
+> **Honest status, up front.** The pipeline is implemented and tested (133 tests), with one document
 > class (`mdna_extract`) approved for production, backed by two real evaluation rounds. The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
 > the seeded evaluator login. Operations and Engineering read a Postgres mirror of run history, kept
@@ -153,9 +153,23 @@ a figure loses retrieval to a financial-statement table from the same filing tha
 the question. This is named as an open problem, not smoothed over —
 [Report 5](reports/5_decision_memo.md) treats ~55%, not 66.7%, as the honest current estimate.
 
-116 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
-duplicate or orphaned records, and a context-preservation suite that runs all six FR-015a scenarios
-against all four chunking strategies (24 checks, all passing).
+133 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
+duplicate or orphaned records, one that proves re-ingesting an unchanged filing keeps skipping no
+matter how many times in a row it's repeated (see the idempotency fix note below), and a
+context-preservation suite that runs all six FR-015a scenarios against all four chunking strategies
+(24 checks, all passing).
+
+**Idempotency fix (2026-12-30)**: a repeat ingest of an already-processed filing correctly produced
+`skipped` — but that `skipped` outcome then became the *latest* record for the file, and the
+completed-run check only recognized `"completed"` as already-done. So a *third* ingest of the same
+unchanged file saw `"skipped"` as latest, decided the file wasn't done after all, and fully
+reprocessed it (re-classified, re-parsed, re-embedded, re-upserted) before skipping correctly again on
+the fourth. Not a correctness bug — chunk/record IDs are deterministic, so no duplicates ever landed
+in Pinecone and SC-004 held throughout — but a real, silent inefficiency: a skip could itself set up
+unnecessary work on the very next run. Found while re-capturing the demo video's idempotency CLI
+frame, and fixed in `src/folio/pipeline.py`: the check now also accepts a prior `"skipped"` outcome,
+with the document class carried forward from that prior run so the manifest version on a skip record
+is actually recorded (it silently wasn't before, which would have reintroduced the same break).
 
 ## Project completion
 
@@ -187,7 +201,7 @@ every one that initially looked blocked on external accounts, files or a human:
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
 | Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — **76 of 76 complete** |
-| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 116 tests passing |
+| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`/`sync`). 133 tests passing |
 | Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
 | Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering show real run history, kept current by `folio sync` (T051) |
