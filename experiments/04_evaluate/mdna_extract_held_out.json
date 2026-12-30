@@ -1,9 +1,9 @@
 {
-  "total_answerable": 8,
-  "hit_rate_at_3_strict": 0.5,
-  "hit_rate_at_3_accepted": 0.5,
+  "total_answerable": 20,
+  "hit_rate_at_3_strict": 0.55,
+  "hit_rate_at_3_accepted": 0.55,
   "evidence_completeness_strict": 1.0,
-  "source_accuracy": 0.5,
+  "source_accuracy": 0.55,
   "per_question": [
     {
       "question_id": "HELDOUT-001",
@@ -68,6 +68,102 @@
       "evidence_complete": false,
       "source_accurate": false,
       "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-009",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-010",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-011",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-012",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-013",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-014",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-015",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-016",
+      "strict_hit": false,
+      "accepted_hit": false,
+      "evidence_complete": false,
+      "source_accurate": false,
+      "primary_miss_cause": "search_wrong_page"
+    },
+    {
+      "question_id": "HELDOUT-017",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-018",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-019",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
+    },
+    {
+      "question_id": "HELDOUT-020",
+      "strict_hit": true,
+      "accepted_hit": true,
+      "evidence_complete": true,
+      "source_accurate": true,
+      "primary_miss_cause": null
     }
   ]
 }

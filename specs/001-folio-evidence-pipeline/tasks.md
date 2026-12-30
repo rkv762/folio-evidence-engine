@@ -152,7 +152,8 @@ report that justifies it, including at least one documented losing alternative.
 - [x] T033 [US2] Write ≥8 held-out questions (beyond the 30 supplied) and run them as a final check against
   the leading candidate configuration (FR-022) before approving any manifest entry — written, ingested, and
   run for real against production Pinecone after the fact (approval already happened — see T034's note);
-  result is 50.0% Hit Rate@3, below the golden set's 66.7%, a real and material gap, not hidden — see
+  expanded from 8 to 20 questions across all 5 filings. Result: 55.0% Hit Rate@3 (20 questions; was 50.0%
+  on the first 8), vs. the golden set's 66.7% — a real, stable, material gap, not hidden — see
   EVALUATION_FINDINGS.md's "Held-out check" section and `experiments/04_evaluate/mdna_extract_held_out.json`
 - [x] T034 Author `config/manifest.json` (FR-024): per-class `status: approved` entries, each with a
   pointer to the specific experiment file that justifies it — no entry may be marked `approved` without

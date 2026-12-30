@@ -79,9 +79,14 @@ search` call.
 4. **Enrichment metadata (company/period/unit/section/table) currently has no effect on retrieval or
    scoring** — it is display-only in the CLI's `search` output, and `mdna_extract` ships without it
    entirely (Report 1 §4). This is a known, accepted gap, not a defect to silently work around.
-5. **Held-out validation hasn't happened yet** (tasks.md T033) — the 66.7%/50.0% numbers are the
-   in-sample result used to select the configuration, not a result confirmed to generalize to
-   questions the configuration wasn't tuned against.
+5. **Held-out validation (tasks.md T033) confirms the in-sample number does not fully generalize.** A
+   20-question set, written from real figures on pages the golden 30 never cite, scores **55.0%** Hit
+   Rate@3 against the approved production index — the golden set's 66.7% was the number used to select
+   the configuration, and the real, out-of-sample number is meaningfully lower. All 9 misses are the
+   same root cause: an MD&A narrative sentence stating a figure loses to a financial-statement table
+   from the same filing that shares vocabulary with the question. Treat **~55%**, not 66.7%, as the
+   honest current estimate of `mdna_extract`'s Hit Rate@3 — see `EVALUATION_FINDINGS.md`'s "Held-out
+   check" section.
 6. **No 11th, never-seen filing has been validated yet** (tasks.md T047, SC-006) — the system's
    promise that a new filing either classifies/processes correctly or is honestly routed to review
    has only been exercised against the 10 supplied filings and synthetic test fixtures so far.

@@ -125,6 +125,10 @@ from Report 2's parser-comparison findings before the trade-off was measured.
 - **It does not establish** readiness against the 4 deliberately-unanswerable questions' own success
   criterion (correctly reporting "no answer" rather than a false positive) — that is a distinct check,
   not covered by Hit Rate@3/evidence-completeness, and not yet run as its own measurement.
-- Held-out questions (tasks.md T033, ≥8 beyond the 30 supplied) have not been written or run yet — this
-  report's 66.7%/50.0% numbers are the in-sample result, not a result confirmed to generalize beyond
-  the questions used to select the configuration.
+- This report's 66.7%/50.0% numbers are the in-sample result — the questions used to select the
+  configuration. A 20-question held-out check (tasks.md T033, run after approval; see
+  `experiments/04_evaluate/EVALUATION_FINDINGS.md`'s "Held-out check" section) scored **55.0%** Hit
+  Rate@3 against real figures on pages none of these 30 questions cite — a real, material gap below
+  66.7%, not a confirmation that the in-sample number generalizes. All 9 misses share one root cause:
+  MD&A narrative sentences losing to financial-statement tables that share vocabulary with the
+  question.
