@@ -89,7 +89,11 @@ def plan_ingest(
     filename = pdf_path.name
 
     previous = history.latest_outcome(document_id)
-    if previous and previous["outcome"] == "completed" and previous["manifest_version"] == manifest.version:
+    if (
+        previous
+        and previous["outcome"] in ("completed", "skipped")
+        and previous["manifest_version"] == manifest.version
+    ):
         return IngestPlan(
             filename=filename,
             action="skip",
@@ -177,12 +181,17 @@ def ingest_document(
             history.finish_run(run_id)
         return result
 
-    # FR-004/SC-004: a prior completed run under the *same* manifest version means this file is
-    # already processed — skip it rather than re-embedding/re-upserting identical content.
+    # FR-004/SC-004: a prior completed *or already-skipped* run under the *same* manifest version
+    # means this file is already processed — skip it rather than re-embedding/re-upserting identical
+    # content. "skipped" counts too (not just "completed"): otherwise a *second* repeat ingest would
+    # re-process in full, since the first skip's own outcome — now the latest one on record — would
+    # fail a "completed"-only check. document_class is carried forward from that prior run so _finish
+    # still records a real manifest_version on this skip (its own gate needs a document_class), which
+    # keeps the chain intact for any skip after this one too.
     previous = history.latest_outcome(document_id)
     if (
         previous
-        and previous["outcome"] == "completed"
+        and previous["outcome"] in ("completed", "skipped")
         and previous["manifest_version"] == manifest.version
     ):
         return _finish(
@@ -191,6 +200,7 @@ def ingest_document(
                 filename=filename,
                 outcome="skipped",
                 reason=f"Already completed under manifest version {manifest.version}.",
+                document_class=previous["document_class"],
             )
         )
 

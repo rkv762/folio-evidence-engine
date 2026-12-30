@@ -199,6 +199,34 @@ def test_rerun_with_same_manifest_version_is_skipped_not_reprocessed(tmp_path):
     assert len(store.upserted) == upserted_after_first_run  # nothing new written
 
 
+def test_rerun_after_a_skip_is_also_skipped_not_reprocessed(tmp_path):
+    """A skip's own outcome becomes the latest one on record, so a check that only recognizes
+    "completed" as already-done breaks on the *third* ingest: it sees "skipped" as latest, treats the
+    file as not-yet-done, and fully reprocesses (re-embeds/re-upserts). Guard against that regression:
+    skipping must still skip however many times the same file is re-ingested in a row."""
+    manifest = _manifest(tmp_path)
+    store = FakeStore()
+    history = RunHistory(tmp_path / "history.db")
+
+    first = ingest_document(
+        FIXTURE, manifest=manifest, store=store, history=history, class_signals=_SIGNALS
+    )
+    assert first.outcome == "completed"
+
+    second = ingest_document(
+        FIXTURE, manifest=manifest, store=store, history=history, class_signals=_SIGNALS
+    )
+    assert second.outcome == "skipped"
+    upserted_after_second_run = len(store.upserted)
+
+    third = ingest_document(
+        FIXTURE, manifest=manifest, store=store, history=history, class_signals=_SIGNALS
+    )
+
+    assert third.outcome == "skipped"
+    assert len(store.upserted) == upserted_after_second_run  # still nothing new written
+
+
 def test_manifest_version_bump_migrates_records_old_confirmed_delete_after_new(tmp_path):
     """T046: a version bump re-processes the file and the *old* version's records are deleted —
     only after the new version's are written and read-back confirmed, never before."""
