@@ -40,6 +40,7 @@ inbox/*.pdf
 
 # Local supabase CLI link state (migration dupe + project ref) — not source of truth
 /supabase/
+web/supabase/.temp/
 
 # Local vercel CLI link state (project ref) — not source of truth
 /.vercel/
