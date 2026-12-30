@@ -133,8 +133,30 @@ folio evaluate
 Runs every approved class's own completed filings against the golden question set and reports
 Hit Rate@3, evidence completeness, and source accuracy, plus the specific cause of every miss (never
 left as "unknown"). This is how Report 3's numbers were produced — you can re-run it yourself at any
-time to confirm current state. `--held-out` scores against a separate held-out question set instead,
-once one exists (not yet built — see Report 3).
+time to confirm current state. `--held-out` scores against a separate held-out question set instead —
+20 questions, none from the golden set, written and run after `mdna_extract`'s approval
+(`Questions/Folio_Held_Out_Dataset.csv`; see `EVALUATION_FINDINGS.md`'s "Held-out check" section). It
+scores noticeably lower (55.0%) than the golden set's 66.7% — a real, documented gap, not a tuning
+target to chase by editing the question set.
+
+## Deployment architecture: why there is no AWS fallback (tasks.md T064)
+
+plan.md names a risk worth tracking: Docling (the heavier of the two parsers) might prove too
+resource-intensive for Vercel's serverless function limits, in which case the plan was to stand up an
+AWS fallback (a Lambda container image or a triggered Fargate task) for the ingestion step only.
+
+**That risk never materialized, because ingestion was never wired into the hosted UI at all** (see
+T057's note): the hosted UI (`web/`) is read-only — it shows runs, search results, and traces that
+were already produced by `folio ingest` run from a machine with Docling and Pinecone credentials
+installed, the same way Research Operations runs it today per this guide. No code path on Vercel ever
+calls Docling or the embedding model, so there is nothing for an AWS fallback to rescue.
+
+This is a scope decision, not an oversight: FR-023 ("discover new filings in `inbox/`, classify,
+parse, ... embed, upsert, verify") describes the pipeline's own behavior, and nothing in spec.md
+requires that the *hosted UI specifically* be the thing that triggers it. If a future requirement does
+ask the hosted UI to trigger ingestion directly, this decision should be revisited then — at that
+point plan.md's original AWS-fallback risk becomes live again, since Vercel's serverless limits are a
+real constraint for an on-demand Docling run.
 
 ## What Research Operations should never do
 

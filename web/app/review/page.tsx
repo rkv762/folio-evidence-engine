@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Nav } from "@/components/nav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,12 +111,10 @@ export default function ReviewPage() {
                 ) : (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                     {Object.entries(result.enrichment).map(([k, v]) => (
-                      <>
-                        <dt key={`${k}-label`} className="font-medium text-muted-foreground">
-                          {k}
-                        </dt>
-                        <dd key={`${k}-value`}>{String(v)}</dd>
-                      </>
+                      <Fragment key={k}>
+                        <dt className="font-medium text-muted-foreground">{k}</dt>
+                        <dd>{String(v)}</dd>
+                      </Fragment>
                     ))}
                   </dl>
                 )}

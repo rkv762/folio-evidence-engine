@@ -96,7 +96,7 @@ export default function ResearchPage() {
                 <Label htmlFor="document-class">Document class</Label>
                 <select
                   id="document-class"
-                  className="h-9 rounded-md border bg-transparent px-3 text-sm"
+                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
                   value={documentClass}
                   onChange={(e) => {
                     setDocumentClass(e.target.value);
@@ -128,10 +128,11 @@ export default function ResearchPage() {
                           key={info.namespace}
                           type="button"
                           onClick={() => toggleStrategy(info.namespace)}
-                          className={`rounded-full border px-3 py-1 text-xs ${
+                          aria-pressed={selectedStrategies.includes(info.namespace)}
+                          className={`rounded-full border px-3 py-1 text-xs transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
                             selectedStrategies.includes(info.namespace)
                               ? "border-primary bg-primary text-primary-foreground"
-                              : "border-muted-foreground/30"
+                              : "border-muted-foreground/30 hover:bg-muted"
                           }`}
                         >
                           {info.chunkingStrategy} ({info.parser})
@@ -156,6 +157,13 @@ export default function ResearchPage() {
             </form>
           </CardContent>
         </Card>
+
+        {Object.keys(resultsByStrategy).length === 0 && Object.keys(errorsByStrategy).length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Results will appear here after you search — pick a document class and ask a question
+            above.
+          </p>
+        )}
 
         <div className="grid gap-4 md:grid-cols-2">
           {Object.entries(resultsByStrategy).map(([strategy, results]) => (

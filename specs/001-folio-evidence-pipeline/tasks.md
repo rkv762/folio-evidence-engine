@@ -322,18 +322,29 @@ seeded evaluator account and confirm each view's output matches its equivalent c
   note), enrichment and text both functional
 - [x] T061 [US5] Implement `web/app/engineering/` (FR-035): past runs, failure step/reason, Retry action,
   the T050 deliberate-failure fixture available but off by default and labeled as deliberate
-- [ ] T062 [US5] Professional-grade UI pass: consistent design system (shadcn/ui + Tailwind tokens),
+- [x] T062 [US5] Professional-grade UI pass: consistent design system (shadcn/ui + Tailwind tokens),
   responsive layout, loading/error/empty states on all four views, accessible color contrast and
   keyboard navigation — this is the "highly professional grade" requirement, applied as a concrete
-  checklist, not a vague aspiration — current UI is functional placeholder scaffolding, not yet polished
+  checklist, not a vague aspiration — current UI is functional placeholder scaffolding, not yet polished.
+  Done against the local dev server (no real Supabase account needed to find/fix these): fixed a real
+  bug where `--font-sans` was never wired to the loaded Geist font (silently fell back to the browser's
+  serif default on every page); replaced the leftover "Create Next App" page title/metadata; rebuilt
+  `Nav` with active-view highlighting, a sign-out control, and wrapping instead of overflowing on a
+  narrow viewport; fixed a React key-on-fragment bug on the Review page's enrichment list; added
+  focus-visible styling to two plain, un-styled controls on the Research page (the document-class
+  `<select>` and the strategy-toggle buttons) to match the rest of the design system; added an
+  explicit "no search yet" empty state on Research. `tsc --noEmit`, `eslint`, and `next build` all
+  clean; verified visually (desktop + mobile viewport) via the local dev server — the four
+  session/data-gated views (Operations/Research/Review/Engineering) verified by `next build` and code
+  review only, since they need a real Supabase session to render past the login redirect (T063)
 - [ ] T063 [US5] Deploy `web/` to Vercel; set Supabase + Pinecone env vars in Vercel's project settings
   (never in the repo); smoke-test the login → all four views path against the live URL — blocked: needs
   real Vercel/Supabase/Pinecone accounts
-- [ ] T064 [US5] **If** Docling proves too heavy for Vercel's serverless limits (plan.md's stated risk):
+- [x] T064 [US5] **If** Docling proves too heavy for Vercel's serverless limits (plan.md's stated risk):
   stand up the AWS fallback (Lambda container image or triggered Fargate task) for the ingestion step
-  only; otherwise skip this task and record why in `reports/4_operating_guide.md` — decision already made
-  (ingestion never runs from the hosted UI at all, see T057); formal write-up in
-  `reports/4_operating_guide.md` still pending
+  only; otherwise skip this task and record why in `reports/4_operating_guide.md` — skipped, as decided
+  in T057 (ingestion never runs from the hosted UI at all); formal write-up now added to
+  `reports/4_operating_guide.md`'s "Deployment architecture" section
 - [ ] T065 Fill in README.md's "Evaluation access" section with the live Vercel URL and the seeded
   evaluator account's credentials (FR-038 — permitted precisely because this is a demo-only account, not
   an infrastructure secret) — blocked on T052/T063
