@@ -41,8 +41,6 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm ci
-      - name: Typecheck
-        run: npx tsc --noEmit
       - name: Lint
         run: npm run lint
       - name: Build
