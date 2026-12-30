@@ -291,9 +291,12 @@ seeded evaluator account and confirm each view's output matches its equivalent c
   path: either the pipeline writes to Supabase directly, or a small sync job mirrors SQLite → Supabase)
   — schema + RLS written (`web/supabase/migrations/0001_run_history.sql`) and applied for real via
   `supabase db push` to a real, provisioned project (`folio-evidence-engine`, ref `qcowrwrnnlqbboroputj`);
-  verified with a real `folio status` query against it. Still open: the sync job itself (pipeline SQLite
-  → this Postgres mirror) is not yet built, so Operations/Engineering show no run history yet — a real,
-  named gap, not a blocker for the rest of User Story 5
+  verified with a real `folio status` query against it. The sync job itself is now built too: a small
+  sync job (not the pipeline writing to Supabase directly) mirrors SQLite → Postgres, as a new `folio
+  sync` CLI command (`src/folio/sync_supabase.py`) — one-way, idempotent, resumable after a partial
+  failure. Run for real against the live project: pushed all 10 real local runs, 10 file outcomes and
+  713 record ids; confirmed live on both Operations and Engineering (they now show the same real
+  outcomes `folio status` shows locally, not "no runs recorded")
 - [x] T052 [US5] Create the one seeded evaluator account via Supabase Auth (dashboard or admin API) — not
   hardcoded in source (plan.md Credentials §2) — created via the Admin API (`POST /auth/v1/admin/users`)
   against the real project above; verified by actually signing in with it (`POST /auth/v1/token?grant_type=password`

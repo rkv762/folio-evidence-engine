@@ -14,11 +14,10 @@ into an investment note.
 > **Honest status, up front.** The pipeline is implemented and tested (116 tests), with one document
 > class (`mdna_extract`) approved for production, backed by two real evaluation rounds. The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
-> the seeded evaluator login. One known gap: Operations/Engineering read a Postgres mirror of run
-> history that the sync step (not yet built — see T051's note) hasn't populated yet, so those two views
-> currently show "no runs recorded" rather than real ingestion history; Research and Review run live
-> queries against the real Pinecone index and are not affected. Everything the hosted UI shows also
-> works from the CLI — see [Run it on your laptop](#run-it-on-your-laptop).
+> the seeded evaluator login. Operations and Engineering read a Postgres mirror of run history, kept
+> current by a small sync job (`folio sync`, T051) — run it after an `ingest`/`retry` and those two
+> views show exactly what `folio status` shows locally. Everything the hosted UI shows also works from
+> the CLI — see [Run it on your laptop](#run-it-on-your-laptop).
 
 ## What it does
 
@@ -168,11 +167,8 @@ every one that initially looked blocked on external accounts, files or a human:
   (First Keystone Corporation's actual FY2024 10-K, outside the 10 originally supplied) run through
   the unmodified pipeline to validate SC-006 (Report 1 §5).
 - CI (tests + lint + build) green on every push.
-
-**One known, open gap, not a blocker**: Operations/Engineering read a Postgres mirror of run history
-that the sync job (the one remaining piece of T051) hasn't been built yet, so those two views
-currently show "no runs recorded" instead of real ingestion history. This is a real next engineering
-task, not something external access is blocking.
+- The Operations/Engineering sync job (`folio sync`, T051) — Supabase's mirrored run history is real,
+  pushed from the real local runs, and confirmed live in both views.
 
 ## Built with
 

@@ -90,6 +90,19 @@ ignored. Retrying is always safe: record IDs are deterministic, so a retry that 
 the same IDs rather than creating duplicates or orphaned records (verified by its own regression
 test — see `tests/test_pipeline.py`).
 
+**The hosted Operations/Engineering views show stale or missing run history — how do I update them?**
+
+```bash
+folio sync
+```
+
+Mirrors the local run-history database into Supabase (T051) so the hosted UI's Operations and
+Engineering views show what `folio status` shows locally. One-way (SQLite stays the source of
+truth — this never reads anything back), idempotent, and resumable: safe to run after every
+`ingest`/`retry`, or to re-run if it's interrupted partway through. Needs `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in `.env` (see `.env.example`) — the service-role key, not the anon key,
+since these tables have no insert/update/delete policy for anyone else.
+
 **Which document classes are actually approved to search?**
 
 ```bash

@@ -16,6 +16,7 @@ from folio.parse_pages import render_page_image
 from folio.pipeline import ORIGINALS_DIR, ingest_document, plan_ingest
 from folio.run_history import RunHistory
 from folio.store import PineconeStore
+from folio.sync_supabase import sync as sync_run_history
 
 load_dotenv()
 
@@ -115,6 +116,27 @@ def retry(
             path, manifest=manifest, store=store, history=history, class_signals=class_signals
         )
         typer.echo(f"{result.filename}: retried — now {result.outcome}" + (f" — {result.reason}" if result.reason else ""))
+
+
+@app.command()
+def sync() -> None:
+    """Mirror local run history into Supabase, so the hosted UI's Operations/Engineering views
+    show real data (T051). One-way: SQLite stays the source of truth; this only pushes forward."""
+    import os
+
+    url = os.environ.get("SUPABASE_URL")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not key:
+        typer.echo("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set (see .env.example).")
+        raise typer.Exit(code=1)
+
+    result = sync_run_history(supabase_url=url, service_role_key=key)
+    typer.echo(
+        f"Synced {result.runs_synced} new run(s), {result.runs_finished_synced} finish update(s), "
+        f"{result.file_outcomes_synced} file outcome(s), {result.record_ids_synced} record id(s)."
+    )
+    for error in result.errors:
+        typer.echo(f"  warning: {error}")
 
 
 @app.command()
