@@ -105,8 +105,11 @@ report that justifies it, including at least one documented losing alternative.
   their matching signals; write findings to `experiments/01_explore/notes/` (one file per filing group)
 - [x] T019 [US2] Implement `src/folio/classify.py`: content-signal rule evaluation, exactly-one-match
   required, zero/multiple-match → `needs_review` (depends on T017 passing)
-- [ ] T020 [US2] [P] Select ≥5 analyst questions from the golden dataset (FR-002), mark smallest-sufficient
-  evidence + misleading lookalikes per question; write to `experiments/01_explore/evidence.json`
+- [x] T020 [US2] [P] Select ≥5 analyst questions from the golden dataset (FR-002), mark smallest-sufficient
+  evidence + misleading lookalikes per question; write to `experiments/01_explore/evidence.json` — done
+  retroactively (missed in the original Phase 1 pass); 5 questions covering numeric comparison
+  (FOLIO-006, FOLIO-014, FOLIO-022) and management-explanation (FOLIO-016, FOLIO-017) categories, each
+  with a real misleading lookalike passage identified in the actual filing PDFs
 - [x] T021 [US2] Implement Docling adapter in `src/folio/parse_pages.py` → common `ParsedBlock` output
 - [x] T022 [US2] [P] Implement pdfplumber adapter in `src/folio/parse_pages.py` → common `ParsedBlock`
   output (parallel with T021 — different function, same file, no shared state)
@@ -135,9 +138,13 @@ report that justifies it, including at least one documented losing alternative.
   report results for the other five, not abort
 - [x] T027 [US2] Implement enrichment in `src/folio/enrich.py`: company/period/currency/unit/section_path/
   table_title/columns attached in `Chunk.enrichment`, never mutating `Chunk.original_text` (FR-013/FR-014)
-- [ ] T028 [US2] Run all 6 strategy×enrichment combinations (FR-015) against the dev page set; record chunk
+- [x] T028 [US2] Run all 6 strategy×enrichment combinations (FR-015) against the dev page set; record chunk
   count, token distribution, truncation, time, cost, **and T026a's six-scenario pass/fail per strategy
-  (SC-010)** per combination in `experiments/03_chunk/results.json`
+  (SC-010)** per combination in `experiments/03_chunk/results.json` — done retroactively (missed in the
+  original Phase 1 pass), run for real against `artifacts/experiment_pages/` (the same dev page set used
+  in experiments/02_parse); all 24 context-preservation scenario×strategy checks pass (pulled from the
+  real `tests/test_chunks.py` run); dollar cost intentionally left unmeasured (embedding-token count
+  reported instead) since no per-token price has been pinned down anywhere else in this project
 - [x] T029 [US2] Implement `src/folio/evaluate.py` + `score.py`: strict-page and accepted-page scoring (per
   spec.md's Scoring Methodology), Hit Rate@3, evidence completeness, source accuracy — built and unit-
   tested against **fabricated** right/partial/wrong results first, independent of any real retrieval

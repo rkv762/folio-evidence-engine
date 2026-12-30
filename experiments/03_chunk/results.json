@@ -1,0 +1,221 @@
+{
+  "purpose": "FR-015/FR-015a (spec.md), tasks.md T028: for each of the 3 strategies x 2 enrichment states (6 combinations), record settings, chunk count, token-size distribution, truncation, processing time, cost, and the FR-015a six-scenario context-preservation pass/fail per strategy. Run retroactively (missed in the original Phase 1 pass) against the real dev page set used in experiments/02_parse (artifacts/experiment_pages/), parsed with pdfplumber.",
+  "dev_page_set": [
+    "medallion_p7.pdf",
+    "wheeler_p25.pdf",
+    "wheeler_p26.pdf"
+  ],
+  "parser_used": "pdfplumber",
+  "combinations": [
+    {
+      "strategy": "recursive",
+      "enrichment_enabled": false,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": null
+      },
+      "chunk_count": 10,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 570,
+        "mean": 328.1,
+        "stdev": 114.3,
+        "total_tokens": 3281
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 1,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 0,
+      "processing_time_seconds": 0.0001,
+      "cost": {
+        "embedding_tokens": 3281,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    },
+    {
+      "strategy": "recursive",
+      "enrichment_enabled": true,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": null
+      },
+      "chunk_count": 10,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 570,
+        "mean": 328.1,
+        "stdev": 114.3,
+        "total_tokens": 3281
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 1,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 1,
+      "processing_time_seconds": 0.0005,
+      "cost": {
+        "embedding_tokens": 3281,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    },
+    {
+      "strategy": "structure_aware",
+      "enrichment_enabled": false,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": null
+      },
+      "chunk_count": 10,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 570,
+        "mean": 328.1,
+        "stdev": 114.3,
+        "total_tokens": 3281
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 1,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 0,
+      "processing_time_seconds": 0.0001,
+      "cost": {
+        "embedding_tokens": 3281,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    },
+    {
+      "strategy": "structure_aware",
+      "enrichment_enabled": true,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": null
+      },
+      "chunk_count": 10,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 570,
+        "mean": 328.1,
+        "stdev": 114.3,
+        "total_tokens": 3281
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 1,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 1,
+      "processing_time_seconds": 0.0004,
+      "cost": {
+        "embedding_tokens": 3281,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    },
+    {
+      "strategy": "parent_child",
+      "enrichment_enabled": false,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": 2000
+      },
+      "chunk_count": 11,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 3291,
+        "mean": 597.5,
+        "stdev": 858.7,
+        "total_tokens": 6572
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 2,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 0,
+      "processing_time_seconds": 0.0001,
+      "cost": {
+        "embedding_tokens": 6572,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    },
+    {
+      "strategy": "parent_child",
+      "enrichment_enabled": true,
+      "settings": {
+        "max_tokens": 400,
+        "parent_max_tokens": 2000
+      },
+      "chunk_count": 11,
+      "token_size_distribution": {
+        "min": 118,
+        "max": 3291,
+        "mean": 597.5,
+        "stdev": 858.7,
+        "total_tokens": 6572
+      },
+      "truncation": {
+        "chunks_over_max_tokens": 2,
+        "note": "approx_token_count is chars//4 (module docstring); chunk() packs to the max_tokens budget by construction, so an over-budget chunk here would mean a single atomic unit (e.g. one table) exceeded the budget on its own and could not be split without breaking FR-012a -- recorded, not silently cut."
+      },
+      "review_flagged_chunks": 1,
+      "processing_time_seconds": 0.0008,
+      "cost": {
+        "embedding_tokens": 6572,
+        "dollar_cost": null,
+        "note": "No published per-token embedding price has been pinned down anywhere else in this project (PARSER_FINDINGS.md explicitly leaves cost unmeasured too) -- reporting embedding-token count, the real cost driver, rather than inventing a $ rate."
+      },
+      "context_preservation_fr015a": {
+        "scenario1_page_spanning_table": "pass",
+        "scenario2_header_above_row_groups": "pass",
+        "scenario3_long_bullet_not_split": "pass",
+        "scenario4_heading_stays_with_table": "pass",
+        "scenario5_footnote_resolvable": "pass",
+        "scenario6_boundary_at_sentence_end": "pass"
+      }
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "purpose": "FR-002 (spec.md): before any index is built, select >=5 analyst questions from the golden dataset (including >=1 numeric comparison and >=1 management-explanation question) and record, per question, the smallest sufficient evidence and plausible-but-misleading lookalike passages. This file was written after the pipeline already existed (T020 was missed during the original Phase 1 pass); the content is still the real exploration analysis FR-002 calls for, grounded in the actual filing PDFs, not retrofitted to match code behavior.",
+  "questions": [
+    {
+      "question_id": "FOLIO-006",
+      "category": "table_interpretation (numeric)",
+      "question": "In BCB Bancorp's 2022-versus-2021 rate-volume analysis, how much of the net interest income increase came from volume, rate, and their interaction? Reconcile the total.",
+      "source_document": "BCB_Bancorp_Financial_Research_Extract_source_pages_29-74.pdf",
+      "source_page": 4,
+      "smallest_sufficient_evidence": "The single row labeled 'Change in net interest income' in the Rate/Volume Analysis table's '2022 vs. 2021' column group: Volume $14,136K, Rate $2,746K, Rate/Volume $(330)K, Total $16,552K (all in thousands). No other row or narrative sentence on the page is needed.",
+      "misleading_lookalikes": [
+        {
+          "passage": "The row immediately above it in the same table, 'Total interest-earning assets', with Volume $13,603K, Rate $5,929K, Rate/Volume $(664)K, Total $18,868K.",
+          "why_misleading": "Same table, same column layout, same units, directly above the correct row — an analyst skimming top-to-bottom could grab this row's $18,868K total instead of the correct $16,552K, since both are plausible 'total increase' figures in the same table."
+        },
+        {
+          "passage": "The adjacent '2021 vs. 2020' column group on the same row, Total $16,983K.",
+          "why_misleading": "Same row label, same table, wrong year pair — easy to misread which column group the question's '2022-versus-2021' asks about."
+        }
+      ]
+    },
+    {
+      "question_id": "FOLIO-014",
+      "category": "year_on_year (numeric comparison)",
+      "question": "In 2022, did Incyte's revenue growth translate into growth in net income? Show the approximate percentage changes from 2021 using the financial statements.",
+      "source_document": "Incyte_Financial_Research_Extract_source_pages_68-122.pdf",
+      "source_page": 18,
+      "smallest_sufficient_evidence": "Two rows of the Consolidated Statements of Operations: 'Total revenues' ($3,394,635K in 2022 vs $2,986,267K in 2021, +13.67%) and 'Net income (loss)' ($340,660K in 2022 vs $948,581K in 2021, -64.09%).",
+      "misleading_lookalikes": [
+        {
+          "passage": "'Product revenues, net' row: $2,746,897K in 2022 vs $2,322,012K in 2021 (+18.33%).",
+          "why_misleading": "A different, narrower revenue line (excludes royalty and milestone/contract revenue) with a different growth rate than 'Total revenues' — using it instead silently changes the answer's revenue-growth percentage."
+        },
+        {
+          "passage": "'Income (loss) from operations' row: $579,440K in 2022 vs $585,777K in 2021 (roughly flat, -1.08%).",
+          "why_misleading": "Sits between the revenue and net-income rows and looks like it could stand in for 'did revenue growth translate into income growth' — but it excludes the income-tax provision swing ($188,456K provision in 2022 vs a $378,137K benefit in 2021), which is the actual reason net income fell so much more than operating income did. Using operating income instead of net income would understate the disconnect the question is asking about."
+        }
+      ]
+    },
+    {
+      "question_id": "FOLIO-016",
+      "category": "management_context",
+      "question": "Why did BCB Bancorp's cash and cash equivalents fall in 2022 despite strong asset growth? Include the magnitude of the change and where management says the cash was redeployed.",
+      "source_document": "BCB_Bancorp_Financial_Research_Extract_source_pages_29-74.pdf",
+      "source_page": 2,
+      "smallest_sufficient_evidence": "The single sentence: 'Total cash and cash equivalents decreased by $182.3 million, or 44.3 percent, to $229.4 million at December 31, 2022 from $411.6 million at December 31, 2021. This decrease was primarily due to the redeployment of cash and cash equivalents into loans.'",
+      "misleading_lookalikes": [
+        {
+          "passage": "The preceding sentence: 'Total assets increased by $578.7 million, or 19.5 percent, to $3.546 billion ... mainly related to increases in total loans.'",
+          "why_misleading": "Same paragraph, same page, also about 2022 growth and also mentions loans — a careless reader could report the $578.7 million / 19.5% asset-growth figure as if it were the magnitude of the cash change, when the question asks specifically about cash, not total assets."
+        },
+        {
+          "passage": "'Loans receivable, net, increased by $740.4 million, or 32.1 percent, to $3.045 billion ... Total loan increases for 2022 included increases of $625.1 million in commercial real estate and multi-family loans...'",
+          "why_misleading": "This is the real loan-growth figure management is referring to when it says cash was 'redeployed into loans', but $740.4 million is not the amount of cash redeployed — it is total loan growth, which was funded by more than just the cash decrease (also by deposit growth). Quoting $740.4 million as 'the amount of cash redeployed' overstates and misattributes the number."
+        }
+      ]
+    },
+    {
+      "question_id": "FOLIO-017",
+      "category": "management_context",
+      "question": "Why did CSG Systems' operating margin decline from 2021 to 2022 even though revenue rose? Give both margins and the main explanation in management's discussion.",
+      "source_document": "CSG_Systems_International_Financial_Research_Extract_source_pages_25-70.pdf",
+      "source_page": 7,
+      "smallest_sufficient_evidence": "The sentence: 'Operating income and operating income margin for 2022 was $78.7 million, or 7.2% of total revenue, compared to $124.2 million, or 11.9% of total revenue for 2021. The decrease in operating income in 2022 can be mainly attributed to the increase in restructuring and reorganization charges related mainly to an operating margin improvement initiative that began in the second quarter of 2022, and to a lesser degree, an increase in SG&A expense.'",
+      "misleading_lookalikes": [
+        {
+          "passage": "The next paragraph on the same page: 'Interest expense for 2022 was $16.4 million, a 12.8% increase from $14.6 million for 2021, with the increase due to us having a higher average debt balance outstanding during 2022 and increasing interest rates.'",
+          "why_misleading": "Same section of the MD&A, also a 2022-vs-2021 percentage change with a dollar-and-cause explanation, but it is about interest expense below the operating-income line, not operating margin. Someone skimming for 'the percentage that explains the decline' could mistakenly cite 12.8% instead of the real 4.7-percentage-point margin decline (11.9% minus 7.2%)."
+        }
+      ]
+    },
+    {
+      "question_id": "FOLIO-022",
+      "category": "cross_document (numeric comparison)",
+      "question": "Which had the higher percentage growth in net interest income from 2021 to 2022: BCB Bancorp or Medallion Financial? Provide starting and ending values.",
+      "source_document": "BCB_Bancorp_Financial_Research_Extract_source_pages_29-74.pdf | Medallion_Financial_Financial_Research_Extract_source_pages_37-55_and_67-101.pdf",
+      "source_page": "9 | 24",
+      "smallest_sufficient_evidence": "BCB's income statement 'Net interest income' row ($113,945K in 2022 vs $97,393K in 2021, +17.00%) and Medallion's income statement 'Net interest income' row ($160,436K in 2022 vs $127,826K in 2021, +25.51%) — pre-provision figures from each filing, on comparably-labeled lines.",
+      "misleading_lookalikes": [
+        {
+          "passage": "BCB's 'Total interest and dividend income' row ($131,441K in 2022 vs $112,573K in 2021, +16.76%).",
+          "why_misleading": "Sits directly above 'Net interest income' in the same statement and is easy to mistake for it, but it is gross interest income before subtracting interest expense — using it instead of net interest income changes both filings' growth rates and could flip which one looks higher."
+        },
+        {
+          "passage": "Medallion's 'Total interest income' row ($196,621K in 2022 vs $158,966K in 2021, +23.69%).",
+          "why_misleading": "Same failure mode on the other filing: a same-statement, similarly-named gross-income line directly above the correct 'Net interest income' row ($160,436K vs $127,826K, +25.51%). Swapping in the gross figure would still show Medallion ahead here, but by a different, wrong margin, and the error compounds badly if only one side of the comparison is swapped by mistake."
+        }
+      ]
+    }
+  ]
+}
