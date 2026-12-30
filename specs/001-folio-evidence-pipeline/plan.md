@@ -2,7 +2,8 @@
 
 **Branch**: `001-folio-evidence-pipeline` | **Date**: 2026-12-29 | **Spec**: [spec.md](./spec.md)
 
-**Status**: Draft — awaiting review and "go ahead" per the Spec-First workflow (Constitution Principle X).
+**Status**: Approved — reviewed and given "go ahead" per the Spec-First workflow (Constitution Principle X);
+see `tasks.md`'s prerequisite line and `README.md`'s Status table.
 This plan describes **how** the spec will be met; it authorizes no application code by itself.
 
 ## Summary

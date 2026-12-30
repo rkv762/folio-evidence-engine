@@ -76,6 +76,13 @@ silently indexed as if it were clean prose. The retrieval layer MUST surface tha
 they know to consult the original filing instead of trusting the passage at face value. Folio assists an
 analyst's judgment; it never substitutes for it.
 
+*(Numbering note: there is no Principle VII. This file has only ever existed in this repository as its
+current v1.1.0 text — no earlier commit records a v1.0.0 draft — so there is no recoverable history of
+whether VII was once assigned and later folded elsewhere, or simply never used. Principles VIII–X are
+cited by number in 20+ other places across specs, reports, and source code (`src/folio/classify.py`,
+`src/folio/manifest.py`), so renumbering them down to close the gap carries more risk of introducing a
+real inconsistency than leaving a cosmetic one. Left as-is rather than guessed at.)*
+
 ### VIII. Classify Before Configuring
 Every ingested document MUST be assigned to a document class from its content (structural and textual
 signals — e.g., statement headings, regulatory form markers, recurring section titles), never from its

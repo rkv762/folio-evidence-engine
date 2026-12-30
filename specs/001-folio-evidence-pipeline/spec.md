@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft — awaiting review and "go ahead" per the Spec-First workflow (Constitution Principle X)
+**Status**: Approved — reviewed and given "go ahead" per the Spec-First workflow (Constitution Principle X); see `tasks.md`'s prerequisite line and `README.md`'s Status table
 
 **Input**: Client brief + engagement pack for Project Folio (Marrow Street Research): build the path from
 an incoming equity-research PDF to a searchable, source-traceable record in Pinecone, informed by

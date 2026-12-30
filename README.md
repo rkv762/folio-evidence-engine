@@ -85,7 +85,7 @@ pdfplumber anyway, because the measured end-to-end retrieval trade-off favors it
 density of near-duplicate financial tables ([Report 2](reports/2_parsing_and_chunking_report.md),
 [Report 5](reports/5_decision_memo.md)).
 
-### Hosted evaluation console (not deployed — see the status note above)
+### Hosted evaluation console (deployed and live — see [Evaluation access](#evaluation-access))
 
 Four views, each gated behind Supabase Auth (`web/`, Next.js):
 
@@ -222,7 +222,7 @@ what's safe to onboard now versus what needs more work first.
 - `data/Folio_Equity_Research_10_PDFs.zip` — the 10 supplied filings for Phase 1 (text + tables, no
   images yet).
 - `src/folio/` — the pipeline itself: classification, parsing, chunking, enrichment, the Pinecone store
-  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 116-test suite.
+  wrapper, evaluation/scoring, and the `folio` CLI. `tests/` holds its 133-test suite.
 - `config/manifest.json`, `config/class_signals.json` — the versioned registry of which document
   classes are approved for production, with which parser/chunking configuration, and the content
   signals used to recognize each class.
