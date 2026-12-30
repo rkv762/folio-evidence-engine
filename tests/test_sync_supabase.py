@@ -7,12 +7,16 @@ conflict key.
 """
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 
+from folio.document import document_id_from_bytes
 from folio.run_history import RunHistory
-from folio.sync_supabase import _SupabaseRest, sync
+from folio.sync_supabase import PAGE_IMAGE_BUCKET, _SupabaseRest, _SupabaseStorage, sync
+
+FIXTURE = Path("tests/fixtures/medallion_p7.pdf")
 
 
 class FakeSupabase:
@@ -61,15 +65,46 @@ class FakeSupabase:
         raise AssertionError(f"unexpected request: {request.method} {path}")
 
 
+class FakeSupabaseStorage:
+    """A minimal in-memory Supabase Storage stand-in: records every uploaded object's bucket,
+    path, bytes, and content-type — just enough to assert against, not a Storage emulator."""
+
+    def __init__(self):
+        self.objects: dict[tuple[str, str], dict] = {}
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        # /storage/v1/object/{bucket}/{path...}
+        parts = request.url.path.split("/object/", 1)
+        if len(parts) != 2 or request.method != "POST":
+            raise AssertionError(f"unexpected request: {request.method} {request.url.path}")
+        bucket, path = parts[1].split("/", 1)
+        self.objects[(bucket, path)] = {
+            "data": request.content,
+            "content_type": request.headers.get("content-type"),
+        }
+        return httpx.Response(200, json={"Key": f"{bucket}/{path}"})
+
+
 @pytest.fixture
 def fake_supabase():
     return FakeSupabase()
 
 
 @pytest.fixture
+def fake_storage():
+    return FakeSupabaseStorage()
+
+
+@pytest.fixture
 def rest(fake_supabase):
     client = httpx.Client(transport=httpx.MockTransport(fake_supabase.handler))
     return _SupabaseRest("https://example.supabase.co", "fake-service-role-key", client=client)
+
+
+@pytest.fixture
+def storage(fake_storage):
+    client = httpx.Client(transport=httpx.MockTransport(fake_storage.handler))
+    return _SupabaseStorage("https://example.supabase.co", "fake-service-role-key", client=client)
 
 
 def test_sync_pushes_a_completed_run_and_its_outcome(tmp_path, fake_supabase, rest):
@@ -189,3 +224,71 @@ def test_sync_with_no_local_database_does_nothing(tmp_path, rest):
     )
     assert result.runs_synced == 0
     assert not result.errors
+
+
+def _archive(originals_dir: Path, document_id: str) -> None:
+    originals_dir.mkdir(parents=True, exist_ok=True)
+    (originals_dir / f"{document_id}.pdf").write_bytes(FIXTURE.read_bytes())
+
+
+def test_sync_uploads_a_real_page_image_and_is_idempotent_on_repeat(
+    tmp_path, fake_supabase, fake_storage, rest, storage
+):
+    document_id = document_id_from_bytes(FIXTURE.read_bytes())
+    originals_dir = tmp_path / "originals"
+    _archive(originals_dir, document_id)
+
+    db_path = tmp_path / "run_history.db"
+    history = RunHistory(db_path)
+    history.save_pages(document_id, {1})
+
+    state_path = tmp_path / "state.json"
+    first = sync(
+        db_path=db_path,
+        state_path=state_path,
+        supabase_url="u",
+        service_role_key="k",
+        originals_dir=originals_dir,
+        rest=rest,
+        storage=storage,
+    )
+    assert first.page_images_synced == 1
+    assert not first.errors
+    uploaded = fake_storage.objects[(PAGE_IMAGE_BUCKET, f"{document_id}/p1.png")]
+    assert uploaded["content_type"] == "image/png"
+    assert uploaded["data"].startswith(b"\x89PNG")  # a real rendered PNG, not a stub
+
+    second = sync(
+        db_path=db_path,
+        state_path=state_path,
+        supabase_url="u",
+        service_role_key="k",
+        originals_dir=originals_dir,
+        rest=rest,
+        storage=storage,
+    )
+    assert second.page_images_synced == 0  # already synced — not re-rendered/re-uploaded
+    assert len(fake_storage.objects) == 1
+
+
+def test_sync_reports_but_does_not_fail_on_a_page_with_no_archived_original(
+    tmp_path, fake_supabase, fake_storage, rest, storage
+):
+    db_path = tmp_path / "run_history.db"
+    history = RunHistory(db_path)
+    history.save_pages("doc-never-archived", {1})
+
+    result = sync(
+        db_path=db_path,
+        state_path=tmp_path / "state.json",
+        supabase_url="u",
+        service_role_key="k",
+        originals_dir=tmp_path / "originals",  # empty — nothing archived there
+        rest=rest,
+        storage=storage,
+    )
+
+    assert result.page_images_synced == 0
+    assert len(result.errors) == 1
+    assert "doc-never-archived:1" in result.errors[0]
+    assert not fake_storage.objects

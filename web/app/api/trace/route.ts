@@ -1,16 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { approvedEntry } from "@/lib/manifest";
 import { getPineconeClient } from "@/lib/pinecone";
 import { reformatDisplayText } from "@/lib/display-text";
 
+const PAGE_IMAGE_BUCKET = "page-images";
+const SIGNED_URL_TTL_SECONDS = 300;
+
 /**
  * T056: mirrors `folio trace <record-id>` (src/folio/cli.py). Page-image rendering (T048's
- * pypdfium2 render, done locally by the CLI) is not reproduced here yet — the pipeline doesn't
- * expose a URL for an archived original over HTTP, so `pageImageUrl` is always null for now; the
- * route's shape already has the field so the Review view (T060) can wire it in once that
- * artifact is served from somewhere the hosted UI can reach (e.g. Supabase Storage).
+ * pypdfium2 render) happens on the pipeline side, via `folio sync` -- not here: this route only
+ * asks Supabase Storage for a short-lived signed URL to an object `folio sync` already uploaded
+ * (src/folio/sync_supabase.py's `_sync_page_images`), at the deterministic path
+ * "{document_id}/p{page_start}.png". A record predating that sync step, or one whose original PDF
+ * was never archived, simply has no object there yet -- createSignedUrl then errors, and
+ * pageImageUrl is null rather than the whole trace failing.
  */
+async function resolvePageImageUrl(documentId: unknown, pageStart: unknown): Promise<string | null> {
+  if (typeof documentId !== "string" || !documentId || typeof pageStart !== "number") {
+    return null;
+  }
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(PAGE_IMAGE_BUCKET)
+    .createSignedUrl(`${documentId}/p${pageStart}.png`, SIGNED_URL_TTL_SECONDS);
+  if (error || !data) {
+    return null;
+  }
+  return data.signedUrl;
+}
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const {
@@ -71,6 +90,6 @@ export async function GET(request: NextRequest) {
           ].includes(k),
       ),
     ),
-    pageImageUrl: null,
+    pageImageUrl: await resolvePageImageUrl(meta.document_id, meta.page_start),
   });
 }

@@ -84,3 +84,12 @@ def test_record_ids_are_idempotent_to_insert_twice(tmp_path):
     history.save_record_ids("doc1", "1.0.0", ["r1", "r2"])  # simulate a safe rerun
 
     assert sorted(history.record_ids_for("doc1", "1.0.0")) == ["r1", "r2"]
+
+
+def test_pages_are_idempotent_to_insert_twice_and_dedupe_across_documents(tmp_path):
+    history = RunHistory(tmp_path / "test.db")
+    history.save_pages("doc1", [3, 4, 4])  # a duplicate within one call, e.g. a 2-page chunk
+    history.save_pages("doc1", {3, 4})  # simulate a safe rerun (e.g. a later "skipped" ingest)
+    history.save_pages("doc2", {1})
+
+    assert sorted(history.all_pages()) == [("doc1", 3), ("doc1", 4), ("doc2", 1)]

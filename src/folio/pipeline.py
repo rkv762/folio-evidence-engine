@@ -319,6 +319,10 @@ def ingest_document(
             )
 
         history.save_record_ids(document_id, manifest.version, [r.record_id for r in records])
+        # Only the pages actually cited as evidence by a chunk, not every page of the filing (see
+        # pages_by_document's own schema comment) -- `folio sync` renders/uploads page images for
+        # exactly this set.
+        history.save_pages(document_id, {p for r in records for p in range(r.page_start, r.page_end + 1)})
         # T046: a prior manifest version's records are only ever deleted *after* the new version's
         # records are written and read-back confirmed above — never the reverse — so a failed or
         # interrupted migration leaves the document with its old (still-valid) records rather than

@@ -22,9 +22,10 @@ interface TraceResult {
 
 // T060 (FR-034): original text beside page image, enrichment visibly separated, tables as
 // tables with no altered values. Placeholder scope: enrichment is shown as a labeled key/value
-// list (still "visibly separated" from the chunk text); table re-rendering and the page image
-// (pageImageUrl is always null — see app/api/trace/route.ts) are left for a later pass once an
-// image-serving path exists.
+// list (still "visibly separated" from the chunk text); table re-rendering is left for a later
+// pass. pageImageUrl is a short-lived signed Supabase Storage URL (app/api/trace/route.ts) and is
+// null only when that record predates the page-image sync step or its original PDF was never
+// archived -- not an error, just nothing to show yet.
 export default function ReviewPage() {
   const [documentClass, setDocumentClass] = useState("");
   const [recordId, setRecordId] = useState("");
@@ -118,10 +119,29 @@ export default function ReviewPage() {
                     ))}
                   </dl>
                 )}
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Page image: not yet available from the hosted UI — see
-                  app/api/trace/route.ts&apos;s docstring on pageImageUrl.
-                </p>
+              </CardContent>
+            </Card>
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle className="text-base">Source page image</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {result.pageImageUrl ? (
+                  // A short-lived signed URL to a private Supabase Storage object, different on
+                  // every trace — not a fit for next/image's static remote-domain allowlist.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={result.pageImageUrl}
+                    alt={`${result.filename ?? "source"} p.${result.pageStart ?? "?"}`}
+                    className="max-h-[32rem] rounded border"
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No page image for this record yet — either it predates the page-image sync
+                    step, or its original PDF was never archived. Run <code>folio sync</code> after
+                    an ingest that includes this filing.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>

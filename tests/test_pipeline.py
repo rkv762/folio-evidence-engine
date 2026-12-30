@@ -199,6 +199,26 @@ def test_rerun_with_same_manifest_version_is_skipped_not_reprocessed(tmp_path):
     assert len(store.upserted) == upserted_after_first_run  # nothing new written
 
 
+def test_ingest_records_every_cited_page_for_the_page_image_sync_step(tmp_path):
+    """folio sync's page-image upload (_sync_page_images) reads pages_by_document to know which
+    pages to render -- a page must land there the moment a chunk actually cites it as evidence."""
+    manifest = _manifest(tmp_path)
+    store = FakeStore()
+    history = RunHistory(tmp_path / "history.db")
+
+    result = ingest_document(
+        FIXTURE, manifest=manifest, store=store, history=history, class_signals=_SIGNALS
+    )
+    assert result.outcome == "completed"
+
+    pages = history.all_pages()
+    assert pages  # at least one page was recorded
+    assert all(document_id == result.document_id for document_id, _page in pages)
+    cited_pages = {page for _document_id, page in pages}
+    expected_pages = {p for r in result.records for p in range(r.page_start, r.page_end + 1)}
+    assert cited_pages == expected_pages
+
+
 def test_rerun_after_a_skip_is_also_skipped_not_reprocessed(tmp_path):
     """A skip's own outcome becomes the latest one on record, so a check that only recognizes
     "completed" as already-done breaks on the *third* ingest: it sees "skipped" as latest, treats the

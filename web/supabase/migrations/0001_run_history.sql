@@ -3,15 +3,15 @@
 -- artifacts/run_history.db directly from a serverless function.
 --
 -- Sync path (decided here, per T051's own note): the pipeline keeps writing its local SQLite
--- as the source of truth for CLI use (folio status/retry/trace); a small sync step (not yet
--- built — see tasks.md) mirrors each run_history.db write into these tables so the hosted UI
--- stays read-only and never becomes a second writer of run state. This keeps FR-031 intact (the
+-- as the source of truth for CLI use (folio status/retry/trace); `folio sync`
+-- (src/folio/sync_supabase.py) mirrors each run_history.db write into these tables so the hosted
+-- UI stays read-only and never becomes a second writer of run state. This keeps FR-031 intact (the
 -- UI reimplements nothing) while letting the UI be read-only against Postgres instead of needing
 -- direct filesystem access to a SQLite file that only exists on whatever machine runs the
 -- pipeline.
 --
--- This file is NOT yet applied anywhere — no Supabase project exists for this scaffold. Apply it
--- with `supabase db push` (or paste into the SQL editor) once a real project is provisioned.
+-- Applied via `supabase db push` against the project's real, provisioned Supabase instance (see
+-- README's "Evaluation access" for the live hosted UI this backs).
 
 create table if not exists runs (
     run_id bigint generated always as identity primary key,

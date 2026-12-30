@@ -134,7 +134,8 @@ def sync() -> None:
     result = sync_run_history(supabase_url=url, service_role_key=key)
     typer.echo(
         f"Synced {result.runs_synced} new run(s), {result.runs_finished_synced} finish update(s), "
-        f"{result.file_outcomes_synced} file outcome(s), {result.record_ids_synced} record id(s)."
+        f"{result.file_outcomes_synced} file outcome(s), {result.record_ids_synced} record id(s), "
+        f"{result.page_images_synced} page image(s)."
     )
     for error in result.errors:
         typer.echo(f"  warning: {error}")

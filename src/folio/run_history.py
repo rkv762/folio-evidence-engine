@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS record_ids_by_document_version (
     manifest_version TEXT NOT NULL,
     record_id TEXT NOT NULL,
     PRIMARY KEY (document_id, manifest_version, record_id)
+);
+
+-- Every page actually cited as evidence by at least one chunk (not every page of the original
+-- PDF) -- so `folio sync`'s page-image upload only ever renders/uploads a page once it has been
+-- used as real evidence, matching the project's own evidence-traceability principle rather than
+-- pre-rendering an entire filing speculatively.
+CREATE TABLE IF NOT EXISTS pages_by_document (
+    document_id TEXT NOT NULL,
+    page INTEGER NOT NULL,
+    PRIMARY KEY (document_id, page)
 );
 """
 
@@ -181,3 +191,17 @@ class RunHistory:
                 "(document_id, manifest_version, record_id) VALUES (?, ?, ?)",
                 [(document_id, manifest_version, rid) for rid in record_ids],
             )
+
+    def save_pages(self, document_id: str, pages: Iterable[int]) -> None:
+        with self._connect() as conn:
+            conn.executemany(
+                "INSERT OR IGNORE INTO pages_by_document (document_id, page) VALUES (?, ?)",
+                [(document_id, page) for page in pages],
+            )
+
+    def all_pages(self) -> list[tuple[str, int]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT document_id, page FROM pages_by_document ORDER BY document_id, page"
+            ).fetchall()
+        return [(r[0], r[1]) for r in rows]

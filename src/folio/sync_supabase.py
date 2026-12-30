@@ -1,5 +1,7 @@
 """Mirrors `run_history.py`'s local SQLite run-history into Supabase Postgres — the sync job T051
 flagged as its one still-open piece (`web/supabase/migrations/0001_run_history.sql`'s own docstring).
+It also uploads page images to Supabase Storage so the hosted Review view can finally show "an
+image of its PDF page" (FR-034) -- see `_sync_page_images` below.
 
 The pipeline keeps SQLite as its source of truth (`folio status`/`retry`/`trace` never touch
 Supabase); this is a one-way mirror, run explicitly (`folio sync`), not a second writer of run
@@ -17,14 +19,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
+from folio.parse_pages import render_page_image
+from folio.pipeline import ORIGINALS_DIR
+from folio.run_history import RunHistory
+
 DEFAULT_DB_PATH = "artifacts/run_history.db"
 DEFAULT_STATE_PATH = "artifacts/.supabase_sync_state.json"
+PAGE_IMAGE_BUCKET = "page-images"
 
 
 @dataclass
@@ -33,6 +41,7 @@ class SyncResult:
     runs_finished_synced: int = 0
     file_outcomes_synced: int = 0
     record_ids_synced: int = 0
+    page_images_synced: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -86,6 +95,24 @@ class _SupabaseRest:
         resp.raise_for_status()
 
 
+class _SupabaseStorage:
+    """Thin wrapper over the one Supabase Storage call this sync job needs: upload (with upsert,
+    so a re-render after a partial failure harmlessly overwrites rather than erroring)."""
+
+    def __init__(self, url: str, service_role_key: str, client: httpx.Client | None = None) -> None:
+        self._base = f"{url.rstrip('/')}/storage/v1"
+        self._headers = {"apikey": service_role_key, "Authorization": f"Bearer {service_role_key}"}
+        self._client = client or httpx.Client(timeout=30.0)
+
+    def upload(self, bucket: str, path: str, data: bytes, *, content_type: str) -> None:
+        resp = self._client.post(
+            f"{self._base}/object/{bucket}/{path}",
+            headers={**self._headers, "Content-Type": content_type, "x-upsert": "true"},
+            content=data,
+        )
+        resp.raise_for_status()
+
+
 def _load_state(state_path: Path) -> dict:
     if not state_path.exists():
         return {"run_id_map": {}, "finished_synced_run_ids": [], "last_file_outcome_rowid": 0}
@@ -103,7 +130,9 @@ def sync(
     state_path: str | Path = DEFAULT_STATE_PATH,
     supabase_url: str,
     service_role_key: str,
+    originals_dir: str | Path = ORIGINALS_DIR,
     rest: _SupabaseRest | None = None,
+    storage: _SupabaseStorage | None = None,
 ) -> SyncResult:
     """Pushes every local run-history row Supabase doesn't have yet. Safe to call repeatedly —
     nothing already confirmed synced (per the watermark file) is re-pushed.
@@ -114,14 +143,21 @@ def sync(
     if not db_path.exists():
         return result  # nothing ingested locally yet — not an error
 
+    # Constructed (not used directly below) purely to run its schema migration against db_path —
+    # sync_supabase.py otherwise opens its own raw connection, so a pages_by_document table added
+    # after an older run_history.db was last written by `folio ingest` still gets created here.
+    RunHistory(db_path)
+
     state = _load_state(state_path)
     api = rest or _SupabaseRest(supabase_url, service_role_key)
+    store = storage or _SupabaseStorage(supabase_url, service_role_key)
 
     conn = sqlite3.connect(db_path)
     try:
         _sync_runs(conn, api, state, result)
         _sync_file_outcomes(conn, api, state, result)
         _sync_record_ids(conn, api, state, result)
+        _sync_page_images(conn, store, Path(originals_dir), state, result)
     finally:
         conn.close()
         _save_state(state_path, state)
@@ -200,3 +236,44 @@ def _sync_record_ids(conn: sqlite3.Connection, api: _SupabaseRest, state: dict, 
     ]
     api.upsert("record_ids_by_document_version", batch, on_conflict="document_id,manifest_version,record_id")
     result.record_ids_synced = len(batch)
+
+
+def _sync_page_images(
+    conn: sqlite3.Connection,
+    storage: _SupabaseStorage,
+    originals_dir: Path,
+    state: dict,
+    result: SyncResult,
+) -> None:
+    """Uploads one PNG per (document_id, page) pair in `pages_by_document` that Storage doesn't
+    have yet — deterministic object path (`{document_id}/p{page}.png`), so the hosted trace route
+    can construct a signed URL straight from a record's own metadata, no lookup table needed on
+    the Postgres side. A missing archived original (filing ingested before T048) is reported in
+    `result.errors` and skipped, not raised — the rest of the sync still goes through.
+    """
+    synced: set[str] = set(state.get("synced_pages", []))
+    rows = conn.execute("SELECT document_id, page FROM pages_by_document ORDER BY document_id, page").fetchall()
+
+    for document_id, page in rows:
+        key = f"{document_id}:{page}"
+        if key in synced:
+            continue
+        original_pdf = originals_dir / f"{document_id}.pdf"
+        if not original_pdf.exists():
+            result.errors.append(
+                f"page image {key}: original PDF not archived at {original_pdf} — a filing "
+                "ingested before T048 won't have one; re-ingest to archive it"
+            )
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            png_path = render_page_image(original_pdf, page, output_path=Path(tmp) / "page.png")
+            storage.upload(
+                PAGE_IMAGE_BUCKET,
+                f"{document_id}/p{page}.png",
+                png_path.read_bytes(),
+                content_type="image/png",
+            )
+        synced.add(key)
+        result.page_images_synced += 1
+
+    state["synced_pages"] = sorted(synced)
