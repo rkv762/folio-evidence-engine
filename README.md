@@ -187,7 +187,7 @@ every one that initially looked blocked on external accounts, files or a human:
 | Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`). 116 tests passing |
 | Manifest (`config/manifest.json`) | 1 of 3 document classes **approved** for production (`mdna_extract`); the other two remain `draft` — see Report 1 |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
-| Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering's Postgres-mirror sync (T051) isn't built yet, so those two currently show no run history |
+| Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering show real run history, kept current by `folio sync` (T051) |
 | Demo video | **Recorded** — real CLI output + real screenshots of the live hosted UI, assembled into an MP4; see [Report 6](reports/6_demo_script.md) for exactly what it shows. Stored outside the repo (`demo/`, git-ignored) per tasks.md T069 |
 
 **What "1 of 3 classes approved" means in practice**: the pipeline will correctly *refuse* to ingest
@@ -232,13 +232,35 @@ what's safe to onboard now versus what needs more work first.
 
 This login is documented here deliberately — it gates a non-production, read-mostly demo of public
 company-filing data, not a production system (spec.md FR-038). It is **not** an infrastructure secret
-(see below), and is rotated/disabled once evaluation is complete. Sign in, then try **Research**: pick
-`mdna_extract` and ask a real question (e.g. *"What was the loan loss provision in 2022?"*) — results
-come from the real production Pinecone index, with citations (filename/page/score) you can verify against
-`data/Folio_Equity_Research_10_PDFs.zip`. **Review** traces any record back to its enrichment metadata.
-**Operations**/**Engineering** are live but currently show no run history — they read a Postgres mirror of
-the pipeline's local run-history database, and the sync step that populates it (tasks.md T051) isn't
-built yet; this is a known, named gap, not a bug being hidden.
+(see below), and is rotated/disabled once evaluation is complete.
+
+### Quick test — sample questions and a Record ID
+
+Only **`mdna_extract`** is approved for production search (see [Report 1](reports/1_classification_and_configuration.md)
+for why the other two classes aren't) — pick it from **Research**'s dropdown, then try any of these
+real questions. Each was actually run against the live index while writing this README, so the result
+you get back should look like this:
+
+| Question | Filing it answers from | Top result you should see |
+|---|---|---|
+| What was the loan loss provision in 2022? | Medallion Financial | The allowance-for-loan-losses roll-forward table (p.36 or p.6) |
+| What was BCB Bancorp's net interest income in 2022? | BCB Bancorp | The 2022-vs-2021 net interest income table (p.9–11) |
+| What was CSG Systems International's total revenue in 2022? | CSG Systems International | Consolidated statements of income (p.20) |
+| How many retail stores did Weis Markets operate in 2022? | Weis Markets | "Weis Markets is a conventional supermarket chain that operates 197 retail stores..." (p.1) |
+
+For **Review**, use document class `mdna_extract` and this real, verified Record ID:
+
+```
+00cf8bf7c4cba1d11d9b42b531f94a1c209c866e3da1e7eab55df27fd346bd9b
+```
+
+It traces to Medallion Financial's consolidated balance sheet (p.23) — the exact same record the
+loan-loss-provision question above can surface. Any Record ID shown in a **Research** result also
+works in **Review**; this one is just here so you don't have to search first to get one.
+
+Beyond these, **Operations** shows real per-file ingestion outcomes (completed/skipped/needs_review/
+failed, with reasons) and **Engineering** shows real failed runs — both read a Postgres mirror of the
+pipeline's local run history, kept current by `folio sync` (tasks.md T051).
 
 **Every capability the hosted UI exposes also works from the CLI** — see
 [Run it on your laptop](#run-it-on-your-laptop) above and
