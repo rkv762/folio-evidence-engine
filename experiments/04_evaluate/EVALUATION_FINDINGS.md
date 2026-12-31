@@ -638,3 +638,120 @@ describing how this class performs on deep-footnote questions — only on the ki
 question the golden set happens to ask. Whether this is still an acceptable trade for approval, or
 whether it should move back to `needs_review`-style caution pending a fix (the same `chunk_type`-boosting
 idea, or deeper per-section chunking) is flagged here as a decision, not resolved unilaterally.
+
+## Ninth run (003-narrative-boost-constrained, 2026-12-31): a same-filing constraint on the boost — a clean fix for `mdna_extract`, a different failure mode surfaces for `us_sec_10k_filing`
+
+`002-metadata-based-retrieval`'s own write-up named the direct fix for its HELDOUT-009 regression —
+BCB Bancorp's correct table chunk was displaced by a *different filing's* (CSG Systems) narrative
+chunk — as a future attempt, out of that spec's scope: restrict a promoted narrative candidate to
+come from the same filing as the table candidate it would displace. This run implements exactly
+that (`specs/003-narrative-boost-constrained/`): `PineconeStore.search(mode="narrative_boosted")`
+now compares two candidates using the existing `BOOST_MARGIN` boost only when they share the same
+`filename`; across a filing boundary, raw unboosted scores decide the order, always. No other code
+changed — `chunk_type` metadata already existed for both classes before this run started (see note
+below), and no re-ingestion was needed or performed.
+
+### A data-integrity finding, found and resolved before trusting any number below
+
+Before running this experiment's own baseline, a direct, read-only check against the real
+`us_sec_10k_filing_v1` Pinecone namespace found its **golden-set baseline (`mode="fixed"`, this
+feature's own code untouched) measures 72.7% Hit Rate@3 today, not the 63.6% this file's own
+"first evaluation cycle" section above recorded.** Investigated by hand before accepting either
+number: the held-out baseline reproduces exactly (31.2%, same 11 misses, same 60.0% evidence
+completeness as recorded) — ruling out general nondeterminism in the search/scoring pipeline — and
+`artifacts/run_history.db` shows each of the 4 filings ingested exactly once, under manifest
+version `0.2.0`, with no retries. The most likely explanation: 63.6% was recorded from the
+**isolated experimental namespace** (`exp_us_sec_docling_parent_child`, deleted after scoring, per
+this project's own convention) during the chunking comparison, and this file's claim that the
+post-bugfix "re-ran this section's whole comparison... unchanged byte-for-byte" check was itself
+only re-verified inside that same now-deleted sandbox namespace — not against the real production
+index after its own final ingestion. Docling's parsing step has documented OCR nondeterminism that
+could plausibly shift one borderline chunk boundary between two separately-run parses without
+moving held-out's more clearly-wrong misses. This was surfaced to the person running this
+experiment, who decided: use the real, measured **72.7%** as the honest current baseline for this
+experiment (not 63.6%), and record this discrepancy here rather than resolve it unilaterally —
+it predates this feature and is a separate, open question about `us_sec_10k_filing`'s approval
+record, not something this run's own comparator change caused or should paper over.
+
+### `mdna_extract` — real improvement, no regression, promoted
+
+| Metric | Golden (fixed) | Golden (constrained boost) | Held-out (fixed) | Held-out (constrained boost) |
+|---|---|---|---|---|
+| Hit Rate@3 (strict) | 66.7% (unchanged) | 66.7% (unchanged) | 55.0% (9 misses) | **60.0% (8 misses)** |
+| Evidence completeness | 50.0% | 50.0% | 100.0%* | 100.0%* |
+| Source accuracy | 66.7% | 66.7% | 55.0% | 60.0% |
+
+\* Same caveat as every prior held-out check in this file — strict hits only, not directly
+comparable to the golden set's denominator.
+
+**HELDOUT-004 (CSG Systems's 2022 capex, the question `002`'s own boost fixed) is a hit again**,
+and **HELDOUT-009 (BCB Bancorp's income tax provision, the question `002`'s unconstrained boost
+broke) is confirmed still a hit** — directly inspected, not just inferred from the aggregate: under
+`fixed`, BCB's own table chunk (p.4-5) is the top result; under the constrained boost, it still is,
+because CSG Systems's narrative chunk is no longer eligible to be compared against it at all (a
+different `filename`). On the previously-identified miss subset (the 4 golden misses + 9 held-out
+misses this file's own prior runs tag — 13 questions): 0/13 (0%) under `fixed`, 1/13 (7.7%) under
+the constrained boost — the exact same subset-level number `002` measured for its *unconstrained*
+boost, but this time **with zero new regressions on the full set** (the held-out miss list under
+the constrained boost is precisely the baseline's 9 misses minus HELDOUT-004 — no new question
+appears). Both spec.md SC-003 (subset improves) and SC-004 (no full-set regression) hold.
+
+**Recommendation: promote.** This is the clean result `002` was looking for and didn't get —
+genuinely the same mechanism, correctly scoped to stop at a filing boundary. The same-filing
+constrained `narrative_boosted` mode is now `mdna_extract`'s recommended retrieval mode. This run
+does not change `config/manifest.json`'s schema or `mdna_extract`'s entry — no field there records
+a retrieval mode today, and every caller (`folio search`, `folio trace`, `folio evaluate`) already
+chooses `fixed` vs `narrative_boosted` explicitly per call, never implicitly from the manifest —
+wiring this recommendation into an actual default call path (so a caller gets it without passing
+`--retrieval-mode` explicitly) is a separate, small piece of work this run intentionally did not
+do (`specs/003-narrative-boost-constrained/research.md` Unknown 5), and is flagged here for a
+follow-up spec if a literal default is wanted.
+
+### `us_sec_10k_filing` — a real win on the targeted bug, but a *different* regression — not promoted
+
+| Metric | Golden (fixed) | Golden (constrained boost) | Held-out (fixed) | Held-out (constrained boost) |
+|---|---|---|---|---|
+| Hit Rate@3 (strict) | 72.7%\*\* | 72.7% (unchanged) | 31.2% (11 misses) | 37.5% (10 misses) |
+| Evidence completeness | 75.0% | 75.0% | 60.0%* | 83.3%* |
+| Source accuracy | 72.7% | 72.7% | 31.2% | 37.5% |
+
+\* Strict hits only, same caveat as above. \*\* The real, current production baseline — see the
+data-integrity finding above, not the 63.6% recorded in this file's earlier section.
+
+**Both of the questions this file's earlier section spot-checked are now hits**, directly
+confirmed: HELDOUT-US-001 is a different question type (a specific footnote figure with no
+same-filing narrative candidate close enough to be boosted at all — unaffected either way, still a
+miss) — HELDOUT-US-013 (Wheeler REIT's $3.07M non-recurring expenses, p.30) is fixed: its own page
+is now promoted ahead of the two generic tables (p.25, p.38) that previously beat it, same filing.
+HELDOUT-US-009 (Trinity Place Holdings' $275.8M NOL carryforward, p.52) is fixed the same way.
+
+**But a previously-correct question broke: HELDOUT-US-003** (ARCA Biopharma's $96,000 401(k)
+matching contribution, p.64) **regressed from a hit to a miss.** Directly inspected: under `fixed`,
+the correct page-64 table chunk is the 3rd-ranked result (score 0.5433); under the constrained
+boost, a *same-filing* narrative chunk from page 51 — topically unrelated to the 401(k) question,
+not a competing-but-wrong table, just irrelevant — scores close enough to a different table
+candidate to get boosted ahead of it, and that promotion pushes the real page-64 answer out of the
+returned top-3 window entirely. **This is not the cross-filing bug this run's comparator targets
+and fixes** — the candidates here are all from the same filing, exactly the case the constraint is
+designed to leave untouched — **it is a different instance of the same root weakness `002`'s own
+write-up already named**: "the boost rule... has no way to tell that the narrative candidate is
+irrelevant to the question's actual subject, only that its raw similarity score happened to land
+close enough." The same-filing constraint narrows *where* that weakness can bite (never across a
+filing boundary); it does not, and was never scoped to, fix the weakness itself.
+
+On the previously-identified miss subset (3 golden misses — FOLIO-011, FOLIO-021, FOLIO-025,
+measured against the honest 72.7% baseline above, not the stale 63.6% figure — plus 11 held-out
+misses, 14 questions total): 0/14 (0%) under `fixed`, 2/14 (14.3%) under the constrained boost
+(HELDOUT-US-009 and HELDOUT-US-013). Taken alone, this subset number looks like a clear win and
+would pass an SC-003-style bar. **It is exactly the trap `002`'s own write-up warned against**:
+"a win on a previously-missed question traded for a new loss on a previously-correct one," with
+the flat aggregate (31.2% → 37.5%) again concealing it, the same way `002`'s unchanged 9/20 did.
+spec.md SC-004 (no full-set regression) does not hold for this class.
+
+**Recommendation: do not promote**, independent of `mdna_extract`'s promotion above (spec.md User
+Story 3) — `us_sec_10k_filing` keeps `mode="fixed"` as its only production-recommended mode.
+`config/manifest.json`'s `us_sec_10k_filing` entry is left unchanged. The same-filing constraint
+itself stays in the codebase, tested, available as an explicit opt-in — the natural next fix for
+*this* class's own regression is the same "tell a relevant narrative candidate from an irrelevant
+one" problem `002` already flagged as unsolved, now confirmed to bite within one filing's own
+candidates too, not only across filings — not attempted here (out of this run's scope).
