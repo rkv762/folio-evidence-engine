@@ -14,10 +14,12 @@ equity-research PDFs into searchable, source-traceable records in Pinecone, so a
 question, read a few passages in context, and open the exact source page to verify a claim before it goes
 into an investment note.
 
-> **Honest status, up front.** The pipeline is implemented and tested (150 tests), with two document
+> **Honest status, up front.** The pipeline is implemented and tested (153 tests), with two document
 > classes (`mdna_extract`, `us_sec_10k_filing`) approved for production, each backed by two real
 > evaluation rounds (golden + held-out). `us_sec_10k_filing`'s held-out check shows a real, material gap
-> — 63.6% Hit Rate@3 on the golden set vs. **31.2%** on 16 held-out questions, worse than `mdna_extract`'s
+> — **72.7%** Hit Rate@3 on the golden set (the real, current production number — a stale **63.6%** was
+> recorded earlier from a since-deleted experimental namespace, corrected 2026-12-31, see
+> `EVALUATION_FINDINGS.md`'s ninth run) vs. **31.2%** on 16 held-out questions, worse than `mdna_extract`'s
 > own gap and reported for the same reason: see
 > [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md). The hosted
 > evaluation UI is **deployed and live** — see [Evaluation access](#evaluation-access) for the URL and
@@ -79,7 +81,7 @@ pointing back to it (`experiments/`) — this is enforced by the loader itself
 | Document class | Parser | Chunking strategy | Why (real comparison, not a default) |
 |---|---|---|---|
 | `mdna_extract` | pdfplumber | structure-aware, 400 tokens, enrichment off | 8 real experiments compared parser × strategy × token-size × enrichment combinations; this configuration cleared both revised SC-002 targets ([Report 2](reports/2_parsing_and_chunking_report.md)) |
-| `us_sec_10k_filing` | Docling | parent-child, 400 tokens, enrichment off | Docling vs. pdfplumber on 7 representative pages (pdfplumber detected zero tables on 3 of 4 filings); 3 chunking strategies compared for real — `parent_child` won on both Hit Rate@3 (63.6%) and evidence completeness (71.4%); enrichment measured no effect. Held-out check (16 questions): **31.2%** — a real, larger-than-`mdna_extract`'s gap, same failure mode ([`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#us_sec_10k_filing-first-evaluation-cycle-2026-12-30--approved)) |
+| `us_sec_10k_filing` | Docling | parent-child, 400 tokens, enrichment off | Docling vs. pdfplumber on 7 representative pages (pdfplumber detected zero tables on 3 of 4 filings); 3 chunking strategies compared for real — `parent_child` won on both Hit Rate@3 (63.6% at comparison time, see correction below) and evidence completeness (71.4%); enrichment measured no effect. Held-out check (16 questions): **31.2%** — a real, larger-than-`mdna_extract`'s gap, same failure mode ([`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#us_sec_10k_filing-first-evaluation-cycle-2026-12-30--approved)). **Correction (2026-12-31)**: the real production golden-set number measures **72.7%**, not 63.6% — the original figure came from a since-deleted experimental namespace that was never re-verified against production after final ingestion; see `EVALUATION_FINDINGS.md`'s ninth run. |
 | `uk_annual_report_accounts` | — | — | Only one supplied filing in this class — too thin to evaluate meaningfully yet |
 
 Docling and pdfplumber are genuinely compared, not one declared a universal winner: on the same BCB
@@ -133,6 +135,9 @@ folio status
 # 7. Re-run the real evaluation yourself
 folio evaluate              # golden dataset — 66.7% Hit Rate@3 for mdna_extract
 folio evaluate --held-out   # held-out, 20 questions never seen by the golden set — 55.0%
+
+# 7a. The same-filing-constrained boost recommended for mdna_extract (opt-in, not the default)
+folio evaluate --held-out --retrieval-mode narrative_boosted   # 60.0% — see below
 ```
 
 Full command reference, including what each outcome means and what Research Operations should never do:
@@ -156,8 +161,10 @@ full 20. Every one of the 9 held-out misses traces to the same cause: an MD&A na
 a figure loses retrieval to a financial-statement table from the same filing that shares vocabulary with
 the question. This is named as an open problem, not smoothed over —
 [Report 5](reports/5_decision_memo.md) treats ~55%, not 66.7%, as the honest current estimate.
+`mode="fixed"` is still every production path's only default — see below for the opt-in,
+recommended-but-not-yet-wired-as-default improvement to 60.0%.
 
-150 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
+153 tests pass, including a regression test that proves a failed-then-retried ingestion produces no
 duplicate or orphaned records, one that proves re-ingesting an unchanged filing keeps skipping no
 matter how many times in a row it's repeated (see the idempotency fix note below), and a
 context-preservation suite that runs all six FR-015a scenarios against all four chunking strategies
@@ -185,6 +192,25 @@ score, displaced the right table chunk) — net zero on the aggregate rate, but 
 **Not promoted**: `mdna_extract`'s production retrieval is unchanged (`mode="fixed"`, the only mode any
 production path uses); the new mode stays in the codebase, tested, for a future fix that constrains the
 boost to the same filing as the candidate it would displace.
+
+**Same-filing-constrained boost (2026-12-31)**: that exact fix —
+[spec](specs/003-narrative-boost-constrained/spec.md), full write-up in
+[`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md#ninth-run-003-narrative-boost-constrained-2026-12-31-a-same-filing-constraint-on-the-boost--a-clean-fix-for-mdna_extract-a-different-failure-mode-surfaces-for-us_sec_10k_filing).
+`narrative_boosted` now only boosts a candidate against another from the *same filing* — for
+`mdna_extract`, this is a clean win: held-out rises to **60.0%** (8 misses, down from 9) with zero
+new regressions, directly confirmed on both the question `002` fixed and the one it broke.
+**Recommended for `mdna_extract`**, though not yet wired as the literal production default (no
+manifest field reads it today — a caller still opts in with `--retrieval-mode narrative_boosted`).
+For `us_sec_10k_filing`, the same change fixes its own two spot-checked held-out misses but breaks
+a *different*, previously-correct question — a same-filing but topically-irrelevant narrative chunk
+displaced the right answer, the same root weakness `002` named, just not the cross-filing instance
+this fix targets. **Not promoted for `us_sec_10k_filing`** — the two classes' outcomes are
+independent, exactly as `003`'s own spec required.
+
+**Also found and corrected while running this check**: `us_sec_10k_filing`'s golden-set baseline
+measures **72.7%** against real production, not the 63.6% this file recorded at approval time — see
+the "data-integrity finding" in `EVALUATION_FINDINGS.md`'s ninth run for the full investigation. The
+held-out number (31.2%) was unaffected and reproduces exactly.
 
 ## Project completion
 
@@ -216,7 +242,7 @@ every one that initially looked blocked on external accounts, files or a human:
 | Spec | [`specs/001-folio-evidence-pipeline/spec.md`](specs/001-folio-evidence-pipeline/spec.md) — Approved |
 | Plan (HLD/LLD/architecture) | [`specs/001-folio-evidence-pipeline/plan.md`](specs/001-folio-evidence-pipeline/plan.md) — Approved |
 | Tasks | [`specs/001-folio-evidence-pipeline/tasks.md`](specs/001-folio-evidence-pipeline/tasks.md) — **76 of 76 complete** |
-| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`/`sync`). 150 tests passing |
+| Pipeline (`src/folio/`) | **Implemented** — classify, parse (Docling + pdfplumber), chunk (4 strategies), enrich, embed/upsert, evaluate, CLI (`ingest`/`retry`/`status`/`search`/`trace`/`evaluate`/`sync`). 153 tests passing |
 | Manifest (`config/manifest.json`) | 2 of 3 document classes **approved** for production (`mdna_extract`, `us_sec_10k_filing`); `uk_annual_report_accounts` remains `draft` — see Report 1 and [`EVALUATION_FINDINGS.md`](experiments/04_evaluate/EVALUATION_FINDINGS.md) |
 | Reports | [`reports/`](reports/) — classification/configuration, parsing/chunking, retrieval evaluation, operating-guide/decision-memo, and demo-script deliverables all written (Reports 1–6) |
 | Hosted evaluation UI (`web/`) | **Deployed and live** — see [Evaluation access](#evaluation-access). Research/Review query the real production Pinecone index; Operations/Engineering show real run history, kept current by `folio sync` (T051) |
