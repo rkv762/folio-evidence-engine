@@ -44,3 +44,6 @@ web/supabase/.temp/
 
 # Local vercel CLI link state (project ref) — not source of truth
 /.vercel/
+
+# Submission deck — delivered to Randhir, not source
+/Folio_Evidence_Engine_Submission.pptx
