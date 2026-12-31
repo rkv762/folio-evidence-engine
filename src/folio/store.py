@@ -12,6 +12,7 @@ import json
 import os
 import time
 from dataclasses import dataclass
+from functools import cmp_to_key
 from typing import Literal
 
 from pinecone import Pinecone, ServerlessSpec
@@ -234,16 +235,33 @@ class PineconeStore:
             include_metadata=True,
         )
         candidates = [{"id": m.id, "score": m.score, "metadata": m.metadata} for m in result.matches]
-        # Narrative chunks get a virtual +BOOST_MARGIN before re-sorting -- promotes a narrative
-        # candidate only over a table candidate it is already within BOOST_MARGIN of; a table
-        # candidate that beats every narrative candidate by more than the margin is unaffected.
-        # Each returned result keeps its real, un-adjusted score -- the adjustment is a ranking
-        # device, never presented as if it were a similarity score.
-        def _rank_key(c: dict) -> float:
-            boost = BOOST_MARGIN if c["metadata"].get("chunk_type") == "narrative" else 0.0
-            return c["score"] + boost
 
-        candidates.sort(key=_rank_key, reverse=True)
+        def _boosted_score(c: dict) -> float:
+            # Narrative chunks get a virtual +BOOST_MARGIN for ranking purposes only -- promotes a
+            # narrative candidate only over a table candidate it is already within BOOST_MARGIN of;
+            # a table candidate that beats every narrative candidate by more than the margin is
+            # unaffected. Each returned result keeps its real, un-adjusted score -- the adjustment
+            # is a ranking device, never presented as if it were a similarity score.
+            return c["score"] + (BOOST_MARGIN if c["metadata"].get("chunk_type") == "narrative" else 0.0)
+
+        # 003-narrative-boost-constrained (research.md Unknown 2): the boost above is only a valid
+        # reason to reorder two candidates from the SAME filing -- a narrative chunk from a
+        # different filing is never a relevant answer to a question about a different filing's
+        # table, so comparing across filings always falls back to raw, unboosted scores. This is
+        # the direct fix for HELDOUT-009 (002-metadata-based-retrieval's own write-up): an unrelated
+        # filing's narrative chunk must never outrank a different filing's correct table chunk just
+        # because its boosted score happened to land close to it.
+        def _compare(a: dict, b: dict) -> int:
+            same_filing = a["metadata"].get("filename") == b["metadata"].get("filename")
+            a_key = _boosted_score(a) if same_filing else a["score"]
+            b_key = _boosted_score(b) if same_filing else b["score"]
+            if a_key > b_key:
+                return -1
+            if a_key < b_key:
+                return 1
+            return 0
+
+        candidates.sort(key=cmp_to_key(_compare))
         return candidates[:top_k]
 
     @retry(

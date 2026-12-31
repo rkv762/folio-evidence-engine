@@ -164,8 +164,11 @@ def test_search_mode_fixed_is_identical_to_the_default_and_to_today(monkeypatch)
     assert default_results == explicit_results == [{"id": "x", "score": 0.9, "metadata": {"page": 1}}]
 
 
-def _match(id_, score, chunk_type):
-    return SimpleNamespace(id=id_, score=score, metadata={"chunk_type": chunk_type})
+def _match(id_, score, chunk_type, filename="shared.pdf"):
+    # 003-narrative-boost-constrained: every pre-existing call site below omits `filename`, so all
+    # of a test's candidates implicitly share the same default filename -- the same-filing
+    # comparator treats that exactly like today's single-filing boost behavior, unchanged.
+    return SimpleNamespace(id=id_, score=score, metadata={"chunk_type": chunk_type, "filename": filename})
 
 
 def test_narrative_boosted_promotes_a_close_scoring_narrative_candidate():
@@ -214,6 +217,65 @@ def test_narrative_boosted_fetches_a_wider_pool_and_returns_exactly_top_k():
         vector=[0.1], top_k=12, namespace="ns", include_metadata=True
     )
     assert len(results) == 3
+
+
+def test_narrative_boosted_promotes_a_close_scoring_narrative_candidate_from_the_same_filing():
+    """003-narrative-boost-constrained, HELDOUT-004-shaped: today's boost still applies when the
+    narrative candidate really is from the same filing as the table candidate it would displace."""
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[
+            _match("table-a", 0.60, "table", filename="bcb-bancorp.pdf"),
+            _match(
+                "narrative-b", 0.60 - BOOST_MARGIN + 0.01, "narrative", filename="bcb-bancorp.pdf"
+            ),
+        ]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=2, mode="narrative_boosted")
+
+    assert [r["id"] for r in results] == ["narrative-b", "table-a"]
+
+
+def test_narrative_boosted_does_not_promote_a_close_scoring_candidate_from_a_different_filing():
+    """003-narrative-boost-constrained, HELDOUT-009-shaped regression: 002's unconstrained boost
+    let a narrative chunk from CSG Systems's filing outrank BCB Bancorp's own correct table chunk,
+    purely because the boosted score happened to land close. The same-filing constraint must
+    refuse this -- the table candidate keeps its original rank, exactly as if boosting were off."""
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[
+            _match("bcb-table", 0.5181, "table", filename="bcb-bancorp.pdf"),
+            _match(
+                "csg-narrative", 0.4939, "narrative", filename="csg-systems.pdf"
+            ),  # within BOOST_MARGIN of bcb-table's score, but a different filing entirely
+        ]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=2, mode="narrative_boosted")
+
+    assert [r["id"] for r in results] == ["bcb-table", "csg-narrative"]
+
+
+def test_narrative_boosted_across_filings_falls_back_to_raw_score_even_when_both_are_narrative():
+    """The same-filing constraint is about comparisons across a filing boundary in general, not
+    only the table-vs-narrative case -- two narrative candidates from different filings must still
+    be ordered by their real scores, never nudged by a boost that only ever makes sense within one
+    filing's own candidates."""
+    fake_index = MagicMock()
+    fake_index.query.return_value = SimpleNamespace(
+        matches=[
+            _match("narrative-x", 0.70, "narrative", filename="filing-x.pdf"),
+            _match("narrative-y", 0.65, "narrative", filename="filing-y.pdf"),
+        ]
+    )
+    store = _store_with_fake_index(fake_index)
+
+    results = store.search([0.1], namespace="ns", top_k=2, mode="narrative_boosted")
+
+    assert [r["id"] for r in results] == ["narrative-x", "narrative-y"]
 
 
 def _complete_record(**overrides) -> Record:
